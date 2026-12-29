@@ -226,6 +226,11 @@ export interface PopulatedCustomer {
   email?: string;
 }
 
+export interface DeletedCustomer {
+  _id: string;
+  deleted: true;
+}
+
 interface AppointmentBase {
   _id: string;
   professional: string;
@@ -248,7 +253,7 @@ interface AppointmentBase {
 
 /** Returned by GET /appointments and GET /appointments/:id. */
 export interface Appointment extends AppointmentBase {
-  customer: PopulatedCustomer;
+  customer: PopulatedCustomer | DeletedCustomer | null;
 }
 
 /** Returned by POST and PATCH /appointments — customer is NOT populated. */
@@ -257,7 +262,7 @@ export interface AppointmentUnpopulated extends AppointmentBase {
 }
 
 export interface CreateAppointmentRequest {
-  /** Customer ObjectId. Must belong to the authenticated professional. */
+  /** Active customer ObjectId. Must belong to the authenticated professional. */
   customer: string;
   /** Full ISO datetime with offset or Z. Must be strictly in the future. */
   start: string;

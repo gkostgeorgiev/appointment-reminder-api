@@ -6,7 +6,8 @@ import { Schema, model, Types, Document } from "mongoose";
 // each see "no conflict" and both commit (write skew). Bumping this shared
 // document inside the same transaction forces MongoDB to abort and retry
 // whichever one loses the write race, so the retry re-checks against the
-// winner's now-committed appointment. See appointment.controller.ts.
+// winner's now-committed appointment. Customer deletion shares this lock.
+// See utils/withSchedulingLock.ts.
 export interface IAppointmentLock extends Document {
   professional: Types.ObjectId;
   version: number;

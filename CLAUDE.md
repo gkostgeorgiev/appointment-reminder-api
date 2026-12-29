@@ -94,6 +94,8 @@ Each professional can configure a reminder template using the authenticated remi
 
 Both `createAppointment` and `updateAppointment` run the conflict check plus the write inside a transaction via `withSchedulingLock`, which first bumps a per-professional `AppointmentLock` document ($inc on a `version` counter, upserted) before calling `hasAppointmentConflict`. A transaction alone isn't enough here — snapshot isolation lets two concurrent transactions each see "no conflict" and both commit an overlapping appointment (write skew); forcing both transactions to write the same `AppointmentLock` document first turns that into a detectable MongoDB write conflict, so the loser aborts and `session.withTransaction` retries it automatically, at which point it re-checks against the winner's now-committed appointment. `AppointmentLock` docs have no meaning outside this — don't query them for anything else. This requires a replica-set connection (transactions aren't supported on a standalone `mongod`); production is Atlas (always a replica set), and tests use `MongoMemoryReplSet` for the same reason.
 
+Customer deletion uses the same `src/utils/withSchedulingLock.ts` transaction to serialize with appointment creation and reactivation. It blocks while scheduled appointments exist; otherwise it erases customer personal fields and appointment notes and retains a tombstone. Appointment reads expose `{ _id, deleted: true }` for a tombstone or `null` for legacy orphans. See `RUNBOOK.md` for the mandatory phone-index migration and retention limitations.
+
 ### Date filtering
 
 `GET /appointments` supports exactly one of: `start` (single day), `from`/`to` (range), or `range=today|week|month` — enforced by a `refine` in `getAppointmentsSchema`. All day/range boundaries are computed in UTC via `src/utils/dateUtils.ts` (`getStartOfDay`, `getEndOfDay`, `getDateRange`).
@@ -127,4 +129,4 @@ Because `SameSite=None` cookies require HTTPS, `npm run dev` looks for a locally
 
 `src/app.ts` mounts the API under `/api/${API_VERSION}` where `API_VERSION = "v1"`, i.e. **`/api/v1/...`** — note this differs from the paths shown in `README.md` (which document plain `/api/...`). `dev.routes.ts` is mounted at `/api/dev` (unversioned, and only when `NODE_ENV === "development"`) with an unauthenticated Twilio smoke-test endpoint.
 
-Indexes worth knowing about when writing queries: `Customer` has a unique compound index on `{ professional, phone }`; `Appointment` has `{ professional, start, reminderSent }` (calendar queries), `{ reminderSent, start }` (reminder worker queries), and `{ status, start }` (auto-completion job queries).
+Indexes worth knowing about when writing queries: `Customer` has a unique compound index on `{ professional, phone }`, partial on string `phone`; `Appointment` has `{ professional, start, reminderSent }` (calendar queries), `{ reminderSent, start }` (reminder worker queries), and `{ status, start }` (auto-completion job queries).

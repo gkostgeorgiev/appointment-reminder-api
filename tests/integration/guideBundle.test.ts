@@ -24,6 +24,7 @@ describe("GET /guide", () => {
 
     const names = res.body.files.map((f: { name: string }) => f.name);
     expect(names).toContain("API_GUIDE.md");
+    expect(names).toContain("CUSTOMER_DELETION_HANDOFF.md");
     expect(names).toContain("api-types.ts");
     expect(names).toContain("api-client.ts");
 
@@ -35,6 +36,13 @@ describe("GET /guide", () => {
 });
 
 describe("GET /guide/:file", () => {
+  it("serves the customer deletion handoff", async () => {
+    const res = await request(app).get("/guide/CUSTOMER_DELETION_HANDOFF.md");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/text\/markdown/);
+    expect(res.text).toContain("Cannot schedule an appointment for a deleted customer");
+  });
+
   // The whole point of serving these is that the frontend reads the current
   // contract rather than a stale copy - so an empty or missing file is a
   // deployment failure worth catching here, the same way

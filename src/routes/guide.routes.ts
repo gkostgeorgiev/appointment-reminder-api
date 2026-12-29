@@ -31,6 +31,10 @@ const SERVED_FILES = {
     contentType: "text/markdown; charset=utf-8",
     description: "The API contract: auth handshake, response envelope, business rules, date semantics, rate limits, known gaps.",
   },
+  "CUSTOMER_DELETION_HANDOFF.md": {
+    contentType: "text/markdown; charset=utf-8",
+    description: "Customer deletion rollout and frontend integration handoff.",
+  },
   "api-types.ts": {
     contentType: "text/plain; charset=utf-8",
     description: "TypeScript types for every request and response.",

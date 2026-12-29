@@ -5,6 +5,7 @@ import { Customer } from "../models/Customer.js";
 import { sendResponse } from "../utils/apiResponse.js";
 import { ErrorResponse } from "../utils/errorResponse.js";
 import { normalizeMsisdn } from "../utils/index.js";
+import { withSchedulingLock } from "../utils/withSchedulingLock.js";
 import {
   createCustomerSchema,
   updateCustomerSchema,
@@ -52,6 +53,7 @@ export const getAllCustomers = async (req: Request, res: Response) => {
 
   const filter: Record<string, unknown> = {
     professional: req.user!.userId,
+    deletedAt: null,
   };
 
   if (phone) {
@@ -94,6 +96,7 @@ export const getCustomerById = async (req: Request, res: Response) => {
   const customer = await Customer.findOne({
     _id: req.params.id,
     professional: req.user!.userId,
+    deletedAt: null,
   });
 
   if (!customer) {
@@ -107,31 +110,37 @@ export const getCustomerById = async (req: Request, res: Response) => {
 // @route   DELETE /api/customers/:id
 // @access  Private
 export const deleteCustomer = async (req: Request, res: Response) => {
-  // Policy: block deletion while the customer still has scheduled
-  // appointments, rather than silently orphaning them (a deleted customer's
-  // appointment would fail to populate in the reminder job). Completed/
-  // cancelled/no-show history doesn't block deletion.
-  const hasScheduledAppointments = await Appointment.exists({
-    customer: req.params.id,
-    professional: req.user!.userId,
-    status: "scheduled",
-  });
+  await withSchedulingLock(req.user!.userId, async (session) => {
+    const filter = {
+      _id: req.params.id,
+      professional: req.user!.userId,
+      deletedAt: null,
+    };
+    const customer = await Customer.findOne(filter).session(session);
+    if (!customer) throw new ErrorResponse("Customer not found", 404);
 
-  if (hasScheduledAppointments) {
-    throw new ErrorResponse(
-      "Cannot delete a customer with scheduled appointments. Cancel or complete them first.",
-      409,
+    const hasScheduledAppointments = await Appointment.exists({
+      customer: customer._id,
+      professional: req.user!.userId,
+      status: "scheduled",
+    }).session(session);
+    if (hasScheduledAppointments) {
+      throw new ErrorResponse(
+        "Cannot delete a customer with scheduled appointments. Cancel or complete them first.",
+        409,
+      );
+    }
+
+    await Customer.updateOne(filter, {
+      $set: { deletedAt: new Date() },
+      $unset: { firstName: 1, lastName: 1, phone: 1, email: 1 },
+    }, { session });
+    await Appointment.updateMany(
+      { customer: customer._id, professional: req.user!.userId },
+      { $unset: { notes: 1 } },
+      { session },
     );
-  }
-
-  const deletedCustomer = await Customer.findOneAndDelete({
-    _id: req.params.id,
-    professional: req.user!.userId,
   });
-
-  if (!deletedCustomer) {
-    throw new ErrorResponse("Customer not found", 404);
-  }
 
   return sendResponse(res, 204);
 };
@@ -150,6 +159,7 @@ export const updateCustomer = async (req: Request, res: Response) => {
     {
       _id: req.params.id,
       professional: req.user!.userId,
+      deletedAt: null,
     },
     updateData,
     { returnDocument: "after", runValidators: true },

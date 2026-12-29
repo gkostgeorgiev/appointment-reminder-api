@@ -77,14 +77,30 @@ Also point an external uptime monitor (e.g. UptimeRobot, Better Uptime) at `/hea
 
 # Index rollout
 
-Mongoose's default `autoIndex: true` (unchanged in `src/config/db.ts`) builds every schema-declared index on each `connect()` call. At current scale this is fine — index builds are the app's own startup cost, not a separate migration step.
+Mongoose's default `autoIndex: true` (unchanged in `src/config/db.ts`) builds missing schema-declared indexes, but does not replace existing indexes with different options.
+
+## Customer tombstone deployment
+
+Before deploying customer tombstones, schedule a maintenance window and stop **all** old API instances and workers; do not allow old and new application versions to run together. With an index-management-capable `MONGO_URI` supplied through the deployment environment, run `node scripts/migrate-customer-phone-index.mjs` once against the correct database, then deploy the new version and resume traffic. The script first creates the new unique partial index, then explicitly drops any old non-partial unique index on the same keys; it is safe to rerun. If either step fails, keep traffic stopped, investigate and rerun before deploying. It does not read an env file.
+
+Verify `professional_phone_active` is unique and has `partialFilterExpression: { phone: { $type: "string" } }`, and that no legacy non-partial unique `{ professional: 1, phone: 1 }` index remains. Existing hard-deleted customers are **not** reconstructed: their appointments still populate `customer: null`, and their notes are not erased by this rollout. Review and handle historical records separately. Do not roll back to the old application after tombstones exist: it cannot safely handle them and may recreate the old index.
 
 Current indexes:
 
-* `Customer`: unique compound `{ professional, phone }`
+* `Customer`: unique compound `{ professional, phone }`, partial on string `phone` (`professional_phone_active`)
 * `Appointment`: `{ professional, start, reminderSent }` (calendar queries), `{ reminderSent, start }` (reminder worker poll), `{ status, start }` (auto-completion job poll)
 
 If the `Customer`/`Appointment` collections ever grow large enough that a startup index build becomes disruptive (blocking connect, or building a large index under load), switch to `autoIndex: false` in `mongoose.connect()` and run `Model.syncIndexes()` explicitly as a one-off deploy step, so index builds happen on your schedule rather than on every restart.
+
+## Erasure and retention limitations
+
+Deletion removes customer name, phone and email and appointment notes from the live database transactionally. Appointment `service` is unrestricted user-entered text and can contain identifying or health information; it is retained. The API does not store Twilio's returned SMS delivery record, but sends Twilio the recipient phone and message body. Custom reminder templates are free text and may themselves contain personal information. Provider records and logs are outside this deletion transaction; confirm Twilio's configured retention and deletion options directly.
+
+The request logger records the original URL, including name and phone search query parameters; development Morgan logs URLs too. Error messages and stacks are scrubbed for phone/email patterns, not names or arbitrary text, and Sentry scrubbing does not guarantee all event fields are clean. Render, Sentry and other provider log retention settings and historical contents must be checked with those providers; no retention duration is established by this repository.
+
+Backblaze's documented lifecycle is 30 days, subject to verifying its actual configuration; Atlas backups and other copies may follow different settings. Existing backups can contain deleted data and a restore can resurrect it. Confirm the live backup inventories, retention and deletion/restore procedures, and reconcile erasures after restoration before resuming service.
+
+**Legal review required:** a qualified person familiar with the applicable jurisdiction and health-practice recordkeeping must determine whether deleting names or notes conflicts with retention obligations and how erasure requests, provider records and backups should be handled. The code and this runbook are not legal confirmation.
 
 ---
 

@@ -15,5 +15,6 @@ export const sendAppointmentReminder = async (appointment: IAppointmentPopulated
   );
   if (!rendered.withinLimit) throw new Error("Reminder exceeds one SMS segment");
 
+  if (!appointment.customer?.phone) throw new Error("Reminder customer phone not found");
   await sendSms(appointment.customer.phone, rendered.message);
 };

@@ -65,6 +65,9 @@ The essentials that this spec cannot express:
 10. **All dates are UTC.** Day and range boundaries (\`start\`, \`from\`, \`to\`,
     \`range\`) are computed against the server's UTC clock, not the caller's
     timezone. Reminder SMS times are formatted in Europe/Sofia.
+11. **Deleted customers keep appointment history.** Populated customers are
+    either active, \`{ _id, deleted: true }\`, or null for legacy orphans.
+    Scheduling a deleted customer's appointment returns 409.
 `.trim();
 
 const options: Options = {
@@ -90,6 +93,35 @@ const options: Options = {
       },
     ],
     components: {
+      schemas: {
+        AppointmentCustomer: {
+          type: "object",
+          nullable: true,
+          description: "Active customer, deleted customer tombstone, or null for a legacy orphan.",
+          oneOf: [
+            {
+              type: "object",
+              nullable: true,
+              required: ["_id", "firstName", "lastName", "phone"],
+              properties: {
+                _id: { type: "string" },
+                firstName: { type: "string" },
+                lastName: { type: "string" },
+                phone: { type: "string" },
+                email: { type: "string", format: "email" },
+              },
+            },
+            {
+              type: "object",
+              required: ["_id", "deleted"],
+              properties: {
+                _id: { type: "string" },
+                deleted: { type: "boolean", enum: [true] },
+              },
+            },
+          ],
+        },
+      },
       securitySchemes: {
         cookieAuth: {
           type: "apiKey",

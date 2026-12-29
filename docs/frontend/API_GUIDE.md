@@ -259,11 +259,13 @@ Documents are serialized straight from Mongoose, so the id field is **`_id`**, n
 
 **Phone normalization.** On create and update the server rewrites a Bulgarian local-format number to international: a 10-character string starting with `0` becomes `359` plus the remaining 9 digits (`0888123456` becomes `359888123456`). Anything else is stored verbatim. Note the stored format has **no leading `+`**. Display formatting is the frontend's job; do not pre-normalize before sending.
 
-**Uniqueness.** `{ professional, phone }` is a unique index. A duplicate phone returns `409 "Duplicate field value entered"` — a generic message, so the UI should map a `409` on customer create/update to "a customer with this phone already exists."
+**Uniqueness.** `{ professional, phone }` is unique among active customers. A duplicate phone returns `409 "Duplicate field value entered"`; a deleted customer's phone can be reused.
 
 **Search.** `GET /customers?name=...&phone=...` — both are case-insensitive substring matches (`name` matches first *or* last name). `phone` is normalized the same way before matching, so searching `0888` finds `359888...`.
 
 **Deletion is blocked** while the customer has any appointment with status `scheduled`: `409 "Cannot delete a customer with scheduled appointments. Cancel or complete them first."` Completed/cancelled/no-show history does not block deletion. The UI should surface that path rather than presenting delete as always available.
+
+On success deletion erases the customer's name, phone and email and their appointments' notes, but keeps the appointment history. Deleted customers are excluded from lists, search and pagination totals; customer GET/PATCH/DELETE return 404. History remains available using `GET /appointments?customer=<id>`.
 
 ### 4.2 Appointment
 
@@ -271,7 +273,7 @@ Documents are serialized straight from Mongoose, so the id field is **`_id`**, n
 {
   _id: string;
   professional: string;
-  customer: string | PopulatedCustomer;   // see below
+  customer: string | PopulatedCustomer | DeletedCustomer | null; // see below
   start: string;                          // ISO datetime, UTC
   duration: number;                       // minutes, integer >= 1
   service?: string;
@@ -286,20 +288,21 @@ Documents are serialized straight from Mongoose, so the id field is **`_id`**, n
 }
 ```
 
-**`customer` is populated on reads, an id string on writes.** `GET /appointments` and `GET /appointments/:id` populate it to `{ _id, firstName, lastName, phone, email }` — only those fields. `POST` and `PATCH` return the **unpopulated** document, with `customer` as a bare id string. If your UI renders the customer name from the create response it will render nothing; either refetch or merge the customer you already hold client-side.
+**`customer` is populated on reads, an id string on writes.** `GET /appointments` and `GET /appointments/:id` return `{ _id, firstName, lastName, phone, email? }` for an active customer, `{ _id, deleted: true }` for a deleted customer, or `null` for a customer hard-deleted before this feature. `deletedAt` is never exposed. `POST` and `PATCH` return the **unpopulated** document, with `customer` as a bare id string.
 
 **There is no end-time field.** End is `start + duration * 60000`, computed client-side for rendering.
 
 **Creation rules:**
 
 - `start` must be strictly in the future (`400` otherwise). Beware of the user filling a form slowly — validate near submit time, not just on field blur.
-- `customer` must be one of *your* customers, else `404 "Customer not found"`.
+- `customer` must be one of *your* active customers, else `404 "Customer not found"`.
 - **Overlap is rejected:** `409 "Appointment overlaps with another booking"`, against any other **`scheduled`** appointment of yours — `cancelled`/`completed`/`no-show` appointments don't occupy their slot. The check is `existing.start < newEnd && existing.end > newStart`. Back-to-back appointments (one ending exactly when the next starts) are allowed.
 
 **Update (`PATCH /appointments/:id`):**
 
 - At least one field required; the body is strict, and allowed keys are exactly `customer`, `start`, `duration`, `service`, `notes`, `status`.
-- The overlap check re-runs on any change, using the new `start`/`duration` where supplied and the existing values otherwise, excluding the appointment itself. This means reactivating a cancelled appointment back to `scheduled` conflicts if something else has since been booked into its old slot.
+- The overlap check runs when the resulting status is `scheduled`, using the new `start`/`duration` where supplied and the existing values otherwise, excluding the appointment itself. Reactivating a cancelled appointment conflicts if something else has since been booked into its old slot.
+- Changing `customer` to a deleted customer returns `404 "Customer not found"`. History for a deleted customer can be edited, including changing between `completed`, `cancelled` and `no-show`, but scheduling it returns `409 "Cannot schedule an appointment for a deleted customer"`. Assign an active customer in the same request if it should be scheduled.
 - Setting `status` to `cancelled` does stop the reminder (the worker only sends for `scheduled`) **and** frees its slot for rebooking — the overlap check only considers `scheduled` appointments.
 - `start` is only future-validated when you supply a new one — a status-only PATCH (e.g. `{ "status": "no-show" }`) works fine on a past appointment.
 

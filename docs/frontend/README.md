@@ -15,6 +15,7 @@ copy and it can never drift from the implementation:
 |---|---|
 | <https://api.napomnyane.eu/guide> | Index of the bundle (JSON) |
 | <https://api.napomnyane.eu/guide/API_GUIDE.md> | The contract document — auth handshake, envelope, business rules, date semantics, rate limits, known gaps |
+| <https://api.napomnyane.eu/guide/CUSTOMER_DELETION_HANDOFF.md> | Customer deletion rollout and frontend actions |
 | <https://api.napomnyane.eu/guide/api-types.ts> | TypeScript types for every request and response |
 | <https://api.napomnyane.eu/guide/api-client.ts> | Zero-dependency reference client: cookies, CSRF, single-flight refresh-and-retry, envelope unwrapping |
 | <https://api.napomnyane.eu/guide/FRONTEND_CLAUDE.seed.md> | Starter `CLAUDE.md` for the frontend repo |

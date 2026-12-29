@@ -15,7 +15,8 @@
  *       - cookieAuth: []
  *     description: >
  *       Requires the `X-CSRF-Token` header (see the header parameter
- *       below).
+ *       below). The customer must be active or the request returns 404
+ *       "Customer not found".
  *     parameters:
  *       - in: header
  *         name: X-CSRF-Token
@@ -98,6 +99,8 @@
  *                     updatedAt:
  *                       type: string
  *                       format: date-time
+ *       404:
+ *         description: Customer not found or deleted
  */
 
 /**
@@ -147,6 +150,7 @@
  *           Filter to appointments for a single customer, past and future.
  *           Can be combined with a date filter; on its own, returns the
  *           customer's full appointment history.
+ *           Deleted customer IDs are supported.
  *         example: 65f1b9e9d02c9a0012c5c9a1
  *       - in: query
  *         name: page
@@ -189,19 +193,7 @@
  *                           professional:
  *                             type: string
  *                           customer:
- *                             type: object
- *                             properties:
- *                               _id:
- *                                 type: string
- *                               firstName:
- *                                 type: string
- *                               lastName:
- *                                 type: string
- *                               phone:
- *                                 type: string
- *                               email:
- *                                 type: string
- *                                 format: email
+ *                             $ref: '#/components/schemas/AppointmentCustomer'
  *                           start:
  *                             type: string
  *                             format: date-time
@@ -273,19 +265,7 @@
  *                     professional:
  *                       type: string
  *                     customer:
- *                       type: object
- *                       properties:
- *                         _id:
- *                           type: string
- *                         firstName:
- *                           type: string
- *                         lastName:
- *                           type: string
- *                         phone:
- *                           type: string
- *                         email:
- *                           type: string
- *                           format: email
+ *                       $ref: '#/components/schemas/AppointmentCustomer'
  *                     start:
  *                       type: string
  *                       format: date-time
@@ -326,6 +306,9 @@
  *       or `cancelled`) or to override that automatic completion. `start`
  *       is only future-validated when a new one is supplied, so a
  *       status-only update works on a past appointment too.
+ *       Changing customer to a deleted customer returns 404 "Customer not found".
+ *       A deleted customer's appointment can be edited, but scheduling it
+ *       returns 409 "Cannot schedule an appointment for a deleted customer".
  *     parameters:
  *       - in: path
  *         name: id
@@ -415,6 +398,10 @@
  *                     updatedAt:
  *                       type: string
  *                       format: date-time
+ *       404:
+ *         description: Appointment or requested active customer not found
+ *       409:
+ *         description: Appointment overlap or cannot schedule an appointment for a deleted customer
  */
 
 /**

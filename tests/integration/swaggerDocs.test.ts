@@ -55,4 +55,20 @@ describe("GET /docs-json", () => {
     expect(verified.properties.userId.type).toBe("string");
     expect(unverified.required).not.toContain("userId");
   });
+
+  it("documents deleted and legacy missing customers on both appointment reads", async () => {
+    const res = await request(app).get("/docs-json");
+    const schema = res.body.components.schemas.AppointmentCustomer;
+    expect(schema.nullable).toBe(true);
+    expect(schema.oneOf[1].required).toEqual(["_id", "deleted"]);
+    expect(schema.oneOf[1].properties.deleted.enum).toEqual([true]);
+    const paths = res.body.paths;
+    const list = paths["/api/v1/appointments"].get.responses["200"]
+      .content["application/json"].schema.properties.data.properties.items.items.properties.customer;
+    const detail = paths["/api/v1/appointments/{id}"].get.responses["200"]
+      .content["application/json"].schema.properties.data.properties.customer;
+    expect(list.$ref).toBe("#/components/schemas/AppointmentCustomer");
+    expect(detail.$ref).toBe(list.$ref);
+    expect(paths["/api/v1/appointments/{id}"].patch.responses["409"]).toBeDefined();
+  });
 });

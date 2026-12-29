@@ -94,6 +94,7 @@
  * /api/v1/customers:
  *   get:
  *     summary: Get all customers
+ *     description: Deleted customers are excluded, including from pagination totals.
  *     tags: [Customers]
  *     security:
  *       - cookieAuth: []
@@ -232,6 +233,8 @@
  *                     updatedAt:
  *                       type: string
  *                       format: date-time
+ *       404:
+ *         description: Customer not found or deleted
  */
 
 /**
@@ -319,6 +322,8 @@
  *                     updatedAt:
  *                       type: string
  *                       format: date-time
+ *       404:
+ *         description: Customer not found or deleted
  */
 
 /**
@@ -331,7 +336,9 @@
  *       - cookieAuth: []
  *     description: >
  *       Requires the `X-CSRF-Token` header (see the header parameter
- *       below).
+ *       below). Erases customer personal data and appointment notes but retains
+ *       appointment history. Deleted customers are not available via customer
+ *       endpoints and their phone can be reused.
  *     parameters:
  *       - in: path
  *         name: id
@@ -350,4 +357,8 @@
  *     responses:
  *       204:
  *         description: Customer deleted
+ *       404:
+ *         description: Customer not found or already deleted
+ *       409:
+ *         description: Cannot delete a customer with scheduled appointments. Cancel or complete them first.
  */

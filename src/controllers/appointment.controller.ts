@@ -1,8 +1,7 @@
 import { Request, Response } from "express";
-import mongoose, { ClientSession, QueryFilter } from "mongoose";
+import { ClientSession, QueryFilter } from "mongoose";
 import z from "zod";
 import { Appointment, IAppointment } from "../models/Appointment.js";
-import { AppointmentLock } from "../models/AppointmentLock.js";
 import { Customer } from "../models/Customer.js";
 import { sendResponse } from "../utils/apiResponse.js";
 import {
@@ -12,6 +11,7 @@ import {
   getStartOfDay,
 } from "../utils/dateUtils.js";
 import { ErrorResponse } from "../utils/errorResponse.js";
+import { withSchedulingLock } from "../utils/withSchedulingLock.js";
 import {
   createAppointmentSchema,
   getAppointmentsSchema,
@@ -22,35 +22,16 @@ type CreateAppointmentInput = z.infer<typeof createAppointmentSchema>["body"];
 type GetAppointmentsQuery = z.infer<typeof getAppointmentsSchema>["query"];
 type UpdateAppointmentInput = z.infer<typeof updateAppointmentSchema>["body"];
 
-// Runs `fn` inside a transaction, first bumping a per-professional lock
-// document so concurrent create/update calls for the same professional
-// serialize instead of both reading "no conflict" and committing an
-// overlapping appointment. See AppointmentLock for why this is needed on
-// top of the transaction itself. `session.withTransaction` retries the
-// callback automatically on the resulting transient write conflict.
-const withSchedulingLock = async <T>(
-  professionalId: string,
-  fn: (session: ClientSession) => Promise<T>,
-): Promise<T> => {
-  const session = await mongoose.startSession();
-
-  try {
-    let result: T;
-
-    await session.withTransaction(async () => {
-      await AppointmentLock.findOneAndUpdate(
-        { professional: professionalId },
-        { $inc: { version: 1 } },
-        { upsert: true, session },
-      );
-
-      result = await fn(session);
-    });
-
-    return result!;
-  } finally {
-    await session.endSession();
-  }
+const populatedCustomer = {
+  path: "customer",
+  select: "firstName lastName phone email deletedAt",
+  transform: (customer: InstanceType<typeof Customer> | null) => {
+    if (!customer) return null;
+    if (customer.deletedAt) return { _id: customer._id, deleted: true };
+    const result = customer.toObject();
+    delete result.deletedAt;
+    return result;
+  },
 };
 
 // @desc    Create appointment
@@ -60,18 +41,16 @@ export const createAppointment = async (req: Request, res: Response) => {
   const { customer, start, duration, service, notes } = req.validated!
     .body as CreateAppointmentInput;
 
-  const existing = await Customer.findOne({
-    _id: customer,
-    professional: req.user!.userId,
-  });
-
-  if (!existing) {
-    throw new ErrorResponse("Customer not found", 404);
-  }
-
   const appointment = await withSchedulingLock(
     req.user!.userId,
     async (session) => {
+      const existing = await Customer.findOne({
+        _id: customer,
+        professional: req.user!.userId,
+        deletedAt: null,
+      }).session(session);
+      if (!existing) throw new ErrorResponse("Customer not found", 404);
+
       const hasConflict = await hasAppointmentConflict(
         req.user!.userId,
         new Date(start),
@@ -175,7 +154,7 @@ export const getAppointments = async (req: Request, res: Response) => {
       .sort({ start: 1, _id: 1 })
       .skip(skip)
       .limit(limitNum)
-      .populate("customer", "firstName lastName phone email"),
+      .populate(populatedCustomer),
     Appointment.countDocuments(filter),
   ]);
 
@@ -197,7 +176,7 @@ export const getAppointmentById = async (req: Request, res: Response) => {
   const appointment = await Appointment.findOne({
     _id: req.params.id,
     professional: req.user!.userId,
-  }).populate("customer", "firstName lastName phone email");
+  }).populate(populatedCustomer);
 
   if (!appointment) {
     throw new ErrorResponse("Appointment not found", 404);
@@ -212,17 +191,6 @@ export const getAppointmentById = async (req: Request, res: Response) => {
 export const updateAppointment = async (req: Request, res: Response) => {
   const updateData = req.validated!.body as UpdateAppointmentInput;
 
-  if (updateData.customer) {
-    const customer = await Customer.findOne({
-      _id: updateData.customer,
-      professional: req.user!.userId,
-    });
-
-    if (!customer) {
-      throw new ErrorResponse("Customer not found", 404);
-    }
-  }
-
   const appointment = await withSchedulingLock(
     req.user!.userId,
     async (session) => {
@@ -235,12 +203,24 @@ export const updateAppointment = async (req: Request, res: Response) => {
         throw new ErrorResponse("Appointment not found", 404);
       }
 
+      const customer = await Customer.findOne({
+        _id: updateData.customer ?? existing.customer,
+        professional: req.user!.userId,
+      }).session(session);
+      if (updateData.customer && (!customer || customer.deletedAt)) {
+        throw new ErrorResponse("Customer not found", 404);
+      }
+      if ((updateData.status ?? existing.status) === "scheduled" &&
+          (!customer || customer.deletedAt)) {
+        throw new ErrorResponse("Cannot schedule an appointment for a deleted customer", 409);
+      }
+
       const start = updateData.start
         ? new Date(updateData.start)
         : existing.start;
       const duration = updateData.duration ?? existing.duration;
 
-      const hasConflict = await hasAppointmentConflict(
+      const hasConflict = (updateData.status ?? existing.status) === "scheduled" && await hasAppointmentConflict(
         req.user!.userId,
         start,
         duration,
