@@ -6,6 +6,7 @@ export interface IProfessional extends Document {
   password: string;
   profession: string;
   timezone: string;
+  reminderTemplate?: string | null;
   passwordChangedAt?: Date;
   passwordResetTokenHash?: string | null;
   passwordResetTokenExpires?: Date | null;
@@ -44,6 +45,10 @@ const professionalSchema = new Schema<IProfessional>(
     timezone: {
       type: String,
       default: "Europe/Sofia",
+    },
+    reminderTemplate: {
+      type: String,
+      default: null,
     },
     passwordChangedAt: {
       type: Date,

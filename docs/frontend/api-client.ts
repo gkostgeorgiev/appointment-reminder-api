@@ -36,13 +36,17 @@ import type {
   MeResponse,
   MessageResponse,
   Paginated,
+  PreviewReminderRequest,
   RegisterRequest,
   RegisterResponse,
+  ReminderPreview,
+  ReminderSettings,
   ResendVerificationRequest,
   ResendVerificationResponse,
   ResetPasswordRequest,
   UpdateAppointmentRequest,
   UpdateCustomerRequest,
+  UpdateReminderSettingsRequest,
   VerifyEmailRequest,
 } from "./api-types.js";
 
@@ -290,6 +294,14 @@ export const auth = {
     request<MessageResponse>("/professionals/reset-password", { method: "POST", body }),
 };
 
+export const reminderSettings = {
+  get: () => request<ReminderSettings>("/professionals/reminder-settings"),
+  update: (body: UpdateReminderSettingsRequest) =>
+    request<ReminderSettings>("/professionals/reminder-settings", { method: "PATCH", body }),
+  preview: (body: PreviewReminderRequest) =>
+    request<ReminderPreview>("/professionals/reminder-settings/preview", { method: "POST", body }),
+};
+
 /* -------------------------------------------------------------------------- */
 /* Customers                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -349,4 +361,4 @@ export const health = async (): Promise<HealthResponse> => {
 export const getAppointmentEnd = (start: string, durationMinutes: number): Date =>
   new Date(new Date(start).getTime() + durationMinutes * 60_000);
 
-export const api = { auth, customers, appointments, health };
+export const api = { auth, reminderSettings, customers, appointments, health };

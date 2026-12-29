@@ -7,6 +7,167 @@
 
 /**
  * @swagger
+ * components:
+ *   schemas:
+ *     ReminderSettingsData:
+ *       type: object
+ *       required: [reminderTemplate, effectiveTemplate]
+ *       properties:
+ *         reminderTemplate:
+ *           type: string
+ *           nullable: true
+ *           description: Custom template, or null when the default is in use.
+ *         effectiveTemplate:
+ *           type: string
+ *           example: "Your appointment is at {time}."
+ *     ReminderSettingsResponse:
+ *       type: object
+ *       required: [ok, status, data]
+ *       properties:
+ *         ok:
+ *           type: boolean
+ *         status:
+ *           type: integer
+ *         data:
+ *           $ref: '#/components/schemas/ReminderSettingsData'
+ *     ReminderPreviewResponse:
+ *       type: object
+ *       required: [ok, status, data]
+ *       properties:
+ *         ok:
+ *           type: boolean
+ *         status:
+ *           type: integer
+ *         data:
+ *           type: object
+ *           required: [message, encoding, units, segments, withinLimit]
+ *           properties:
+ *             message:
+ *               type: string
+ *             encoding:
+ *               type: string
+ *               enum: [GSM-7, UCS-2]
+ *             units:
+ *               type: integer
+ *               description: GSM-7 septets or Unicode UTF-16 code units.
+ *             segments:
+ *               type: integer
+ *               description: Estimated SMS segments; provider settings and carriers may affect billing.
+ *             withinLimit:
+ *               type: boolean
+ */
+
+/**
+ * @swagger
+ * /api/v1/professionals/reminder-settings:
+ *   get:
+ *     summary: Get the authenticated professional's reminder template
+ *     tags: [Professionals]
+ *     responses:
+ *       200:
+ *         description: Custom and effective templates
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ReminderSettingsResponse'
+ *       401:
+ *         description: Authentication required
+ *   patch:
+ *     summary: Update the reminder template or restore the default
+ *     tags: [Professionals]
+ *     description: >
+ *       Requires the x-csrf-token header. The template must contain exactly
+ *       one {time} and no other brace placeholders. Time is rendered in
+ *       Europe/Sofia. The rendered message must fit one SMS segment (160
+ *       GSM-7 septets or 70 Unicode UTF-16 units). The current template
+ *       applies when reminders are sent, including for existing appointments.
+ *     parameters:
+ *       - in: header
+ *         name: x-csrf-token
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             additionalProperties: false
+ *             required: [reminderTemplate]
+ *             properties:
+ *               reminderTemplate:
+ *                 type: string
+ *                 nullable: true
+ *                 description: Set to null to restore the default.
+ *                 example: "Your appointment is at {time}."
+ *     responses:
+ *       200:
+ *         description: Saved reminder settings
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ReminderSettingsResponse'
+ *       400:
+ *         description: Invalid template or rendered message exceeds one segment
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: CSRF token missing or invalid
+ */
+
+/**
+ * @swagger
+ * /api/v1/professionals/reminder-settings/preview:
+ *   post:
+ *     summary: Preview a reminder for an owned appointment without sending
+ *     tags: [Professionals]
+ *     description: >
+ *       Omit reminderTemplate for the saved setting, pass null for the
+ *       default, or pass a string for an unsaved draft. An oversized but
+ *       structurally valid draft is returned with withinLimit false. The
+ *       estimated segment count may differ from actual provider billing.
+ *     parameters:
+ *       - in: header
+ *         name: x-csrf-token
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             additionalProperties: false
+ *             required: [appointmentId]
+ *             properties:
+ *               appointmentId:
+ *                 type: string
+ *                 example: 65f1b9e9d02c9a0012c5c9a1
+ *               reminderTemplate:
+ *                 type: string
+ *                 nullable: true
+ *                 example: "Your appointment is at {time}."
+ *     responses:
+ *       200:
+ *         description: Rendered message and estimated SMS segments
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ReminderPreviewResponse'
+ *       400:
+ *         description: Invalid appointment ID or template
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: CSRF token missing or invalid
+ *       404:
+ *         description: Appointment not found
+ */
+
+/**
+ * @swagger
  * /api/v1/professionals/register:
  *   post:
  *     summary: Register a new professional

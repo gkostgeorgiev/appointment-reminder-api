@@ -12,6 +12,11 @@ import {
   verifyEmail,
 } from "../controllers/professional.controller.js";
 import { authMiddleware } from "../middleware/authMiddleware.js";
+import {
+  getReminderSettings,
+  previewReminder,
+  updateReminderSettings,
+} from "../controllers/reminderSettings.controller.js";
 import { validate } from "../middleware/validate.js";
 import { catchAsync } from "../utils/catchAsync.js";
 import {
@@ -22,6 +27,8 @@ import {
   resendVerificationSchema,
   resetPasswordSchema,
   verifyEmailSchema,
+  previewReminderSchema,
+  updateReminderSettingsSchema,
 } from "../validators/professionalSchemas.js";
 
 const router = Router();
@@ -147,6 +154,20 @@ router.get(
 );
 
 router.post("/logout", authMiddleware, catchAsync(logoutProfessional));
+
+router.get("/reminder-settings", authMiddleware, catchAsync(getReminderSettings));
+router.patch(
+  "/reminder-settings",
+  authMiddleware,
+  validate(updateReminderSettingsSchema),
+  catchAsync(updateReminderSettings),
+);
+router.post(
+  "/reminder-settings/preview",
+  authMiddleware,
+  validate(previewReminderSchema),
+  catchAsync(previewReminder),
+);
 
 router.post(
   "/change-password",

@@ -59,7 +59,7 @@ The essentials that this spec cannot express:
 9. **\`DELETE\` returns 204 with no body.**
 10. **All dates are UTC.** Day and range boundaries (\`start\`, \`from\`, \`to\`,
     \`range\`) are computed against the server's UTC clock, not the caller's
-    timezone.
+    timezone. Reminder SMS times are formatted in Europe/Sofia.
 `.trim();
 
 const options: Options = {

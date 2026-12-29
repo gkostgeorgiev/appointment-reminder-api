@@ -116,6 +116,33 @@ export interface ChangePasswordRequest {
   newPassword: string;
 }
 
+export interface ReminderSettings {
+  /** null means the default is in use. */
+  reminderTemplate: string | null;
+  effectiveTemplate: string;
+}
+
+export interface UpdateReminderSettingsRequest {
+  /** null restores the default. */
+  reminderTemplate: string | null;
+}
+
+export interface PreviewReminderRequest {
+  appointmentId: string;
+  /** Omit for saved settings, null for the default, or provide an unsaved draft. */
+  reminderTemplate?: string | null;
+}
+
+export interface ReminderPreview {
+  message: string;
+  encoding: "GSM-7" | "UCS-2";
+  /** Septets for GSM-7, UTF-16 code units for UCS-2. */
+  units: number;
+  /** Estimate; provider configuration and carrier behavior can affect billing. */
+  segments: number;
+  withinLimit: boolean;
+}
+
 export interface VerifyEmailRequest {
   token: string;
 }

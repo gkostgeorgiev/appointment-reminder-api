@@ -107,13 +107,55 @@ const createDueAppointment = async () => {
 };
 
 describe("reminder job retry/backoff", () => {
+  it("uses the current template of each professional when sending", async () => {
+    sendSmsMock.mockResolvedValue(FAKE_SEND_SMS_RESULT);
+    const first = await createDueAppointment();
+    const second = await createDueAppointment();
+    await Professional.updateOne({ _id: first.professional }, { $set: { reminderTemplate: "First {time}" } });
+    await Professional.updateOne({ _id: second.professional }, { $set: { reminderTemplate: "Second {time}" } });
+
+    await runReminderTick();
+
+    expect(sendSmsMock).toHaveBeenCalledTimes(2);
+    const bodies = sendSmsMock.mock.calls.map((call) => call[1]);
+    expect(bodies).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^First \d{2}:\d{2}$/),
+      expect.stringMatching(/^Second \d{2}:\d{2}$/),
+    ]));
+  });
+
+  it("does not send an invalid stored template and records the failure", async () => {
+    sendSmsMock.mockResolvedValue(FAKE_SEND_SMS_RESULT);
+    const appointment = await createDueAppointment();
+    await Professional.updateOne(
+      { _id: appointment.professional },
+      { $set: { reminderTemplate: "я".repeat(70) + "{time}" } },
+    );
+
+    await runReminderTick();
+
+    expect(sendSmsMock).not.toHaveBeenCalled();
+    const reloaded = await Appointment.findById(appointment._id);
+    expect(reloaded.reminderSent).toBe(false);
+    expect(reloaded.reminderAttempts).toBe(1);
+    expect(sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+
   it("sends the reminder and flips reminderSent on success", async () => {
     sendSmsMock.mockResolvedValue(FAKE_SEND_SMS_RESULT);
     const appointment = await createDueAppointment();
+    await Professional.updateOne({ _id: appointment.professional }, { $unset: { reminderTemplate: 1 } });
 
     await runReminderTick();
 
     expect(sendSmsMock).toHaveBeenCalledTimes(1);
+    const time = new Intl.DateTimeFormat("bg-BG", {
+      timeZone: "Europe/Sofia", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).format(appointment.start);
+    expect(sendSmsMock).toHaveBeenCalledWith(
+      expect.any(String),
+      `Напомняне: Имате час утре в ${time}.`,
+    );
     const reloaded = await Appointment.findById(appointment._id);
     expect(reloaded.reminderSent).toBe(true);
   });

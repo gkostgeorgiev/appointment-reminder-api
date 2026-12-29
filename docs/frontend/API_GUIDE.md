@@ -234,6 +234,12 @@ Documents are serialized straight from Mongoose, so the id field is **`_id`**, n
 
 **Reminders.** A reminder SMS fires roughly 24h before `start` (a worker polls every 5 minutes for `scheduled` appointments 23–25h out with `reminderSent: false`). The `reminder*` fields are readable and useful for a "reminder sent" indicator, but are **not writable** — there is no endpoint to trigger, cancel, or resend a reminder. Rescheduling an appointment further out does not reset `reminderSent` if one already went out.
 
+**Reminder settings.** `GET /professionals/reminder-settings` returns `{ reminderTemplate, effectiveTemplate }` inside the standard envelope. `reminderTemplate` is null when the default (`Напомняне: Имате час утре в {time}.`) is in use. `PATCH` the same path with `{ "reminderTemplate": "Вашият час е в {time}." }` to save a custom message, or `{ "reminderTemplate": null }` to restore the default. The current setting is read when the reminder is sent, including for previously booked appointments.
+
+Exactly one `{time}` is required; other or malformed brace placeholders are rejected. Time is rendered as `HH:mm` in `Europe/Sofia`, including daylight saving. The rendered message must fit **one SMS segment**: at most 160 GSM-7 septets (extension characters count twice), or 70 UTF-16 code units for Unicode messages. An emoji can use two Unicode units. No text is truncated.
+
+To preview without saving or sending, `POST /professionals/reminder-settings/preview` with `{ "appointmentId": "..." }`. The appointment must belong to the authenticated professional. Omit `reminderTemplate` to preview saved settings, pass a string to preview an unsaved draft, or pass null to preview the default. The response data is `{ message, encoding, units, segments, withinLimit }`; structurally valid oversized drafts are returned with `withinLimit: false`, but cannot be saved or sent. Segment counts are estimates; provider settings and carriers can affect billing. Both PATCH and preview require the CSRF header.
+
 ### 4.3 Professional
 
 There is no profile read/update endpoint beyond `GET /me` (§2.5) — it returns only `userId`/`email`, not `profession`/`isEmailVerified`/`createdAt`. Plan the settings screen accordingly, or request a profile endpoint. Changing password while logged in **is** supported — see §2.6.
@@ -276,7 +282,7 @@ For a Bulgarian audience (UTC+2 winter, UTC+3 summer), `range=today` between mid
 
 **Recommendation:** have the frontend compute local day boundaries itself and send them as an explicit `from`/`to` range rather than using `range=today`. Use `range` only where "approximately this period" is good enough. Note `from`/`to` are date-only and still snap to UTC day boundaries, so a local-midnight-accurate calendar view will need the backend to accept datetimes or a timezone — flag it if the product needs exactness.
 
-Every account is hardcoded to `Europe/Sofia` server-side (`Professional.timezone`, not currently exposed via the API) since every professional using this product operates in Bulgaria today — there's no per-account detection to wire up on the frontend.
+Every account is hardcoded to `Europe/Sofia` server-side (`Professional.timezone`, not currently exposed via the API) since every professional using this product operates in Bulgaria today — there's no per-account detection to wire up on the frontend. Reminder SMS times are explicitly formatted in `Europe/Sofia`; the UTC calendar-filter limitations above still apply.
 
 ---
 
@@ -330,6 +336,9 @@ All paths prefixed with `https://api.napomnyane.eu/api/v1`. **A** = requires aut
 | GET | `/professionals/me` | A | non-enveloped |
 | POST | `/professionals/logout` | A C | |
 | POST | `/professionals/change-password` | A C | `{ currentPassword, newPassword (min 8, ≠ currentPassword) }` → rotates all three cookies |
+| GET | `/professionals/reminder-settings` | A | Read custom and effective template |
+| PATCH | `/professionals/reminder-settings` | A C | `{ reminderTemplate: string \| null }` |
+| POST | `/professionals/reminder-settings/preview` | A C | `{ appointmentId, reminderTemplate? }` → rendered SMS and segment estimate |
 | POST | `/professionals/forgot-password` | | `{ email }` |
 | POST | `/professionals/reset-password` | | `{ token, password (min 8) }` |
 
