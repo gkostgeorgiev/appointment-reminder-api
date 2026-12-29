@@ -115,12 +115,14 @@ POST /api/v1/professionals/logout          200, clears cookies server- and clien
 
 **Registration does not log you in and does not set cookies.** It creates the account with `isEmailVerified: false` and emails a verification link. `POST /login` throws `403 "Please verify your email before logging in"` until the email is verified. The frontend must therefore have:
 
-- a `/verify-email?token=...` route that POSTs the token to `/api/v1/professionals/verify-email` with `credentials: "include"`, then proceeds to the authenticated app on success, and
+- a `/verify-email?token=...` route that POSTs the token to `/api/v1/professionals/verify-email` with `credentials: "include"`, then checks the session as described below, and
 - a "resend verification email" affordance, since the token expires after 24h.
 
-Verification sets the same three cookies as login. The single-use verification link grants account access: keep it private, remove the token from the browser URL after use, and avoid sending it to analytics or third parties. If verification fails or the cookies cannot be accepted, do not treat the user as signed in.
+Verification sets the same three cookies as login and returns `data.userId` for the verified account. The single-use verification link grants account access: keep it private, remove the token from the browser URL after use, and avoid sending it to analytics or third parties.
 
-**Password reset:** `/forgot-password` emails a link to `${FRONTEND_URL}/reset-password?token=...`, so the frontend needs a `/reset-password` route that POSTs `{ token, password }` to `/api/v1/professionals/reset-password` with `credentials: "include"`. Reset tokens expire after 1h. A successful response contains `data.requiresEmailVerification`: when `false`, the API sets all three auth cookies and signs the user in; when `true`, no cookies are set and the user must verify their email. Do not assume a `200` means a session was created, or treat a pre-existing session as belonging to the account being reset. Previous sessions for the reset account are invalidated. Keep the reset token private and remove it from the browser URL after capturing it. `FRONTEND_URL` is a backend env var — it must be pointed at the deployed frontend once it exists.
+**Password reset:** `/forgot-password` emails a link to `${FRONTEND_URL}/reset-password?token=...`, so the frontend needs a `/reset-password` route that POSTs `{ token, password }` to `/api/v1/professionals/reset-password` with `credentials: "include"`. Reset tokens expire after 1h. A successful response contains `data.requiresEmailVerification`: when `false`, the API sets all three auth cookies and returns `data.userId` for the reset account; when `true`, no cookies or `userId` are returned and the user must verify their email. Previous sessions for the reset account are invalidated. Keep the reset token private and remove it from the browser URL after capturing it. `FRONTEND_URL` is a backend env var — it must be pointed at the deployed frontend once it exists.
+
+**Confirm the intended session after verification or a verified-account reset:** call `GET /api/v1/professionals/me` with credentials and compare `user.userId` with the response's `data.userId`. Continue to the app only if they match. If `/me` fails or the IDs differ, fall back to sign-in; cookies may have been rejected or a pre-existing session may belong to another account. A `200` from verification or reset alone does not confirm the browser accepted the new cookies.
 
 ### 2.2 The three cookies
 

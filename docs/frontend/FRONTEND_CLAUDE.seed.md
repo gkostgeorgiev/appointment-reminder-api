@@ -86,15 +86,19 @@ The backend's auth flow forces these routes to exist:
 
 - `/verify-email?token=...` — registration does **not** log the user in, and
   login returns `403` until the email is verified. POST the token with
-  credentials included; success sets the auth cookies and signs the user in.
+  credentials included; success sets auth cookies and returns `userId`.
   The link grants account access: keep it private, remove it from the URL
   after use, and do not send it to analytics or third parties.
 - `/reset-password?token=...` — target of the password-reset email. The
   backend builds the link as `${FRONTEND_URL}/reset-password?token=...`, so
   `FRONTEND_URL` on the backend must point here once deployed. POST the token
   and new password with credentials included. If `requiresEmailVerification`
-  is false, the response sets auth cookies; if true, require email verification
-  instead. Keep the reset token private and remove it from the URL.
+  is false, the response sets auth cookies and returns `userId`; if true,
+  require email verification instead. Keep the reset token private and remove
+  it from the URL.
+- After verification or a verified-account reset, compare the response
+  `userId` with `GET /professionals/me`'s `user.userId`. If the request fails
+  or the IDs differ, fall back to sign-in instead of assuming cookies worked.
 - A "resend verification email" affordance (tokens expire after 24h).
 
 Plus the core product surface: login/register, a calendar or agenda view of

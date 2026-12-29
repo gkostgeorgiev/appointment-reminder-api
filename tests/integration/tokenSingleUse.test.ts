@@ -70,6 +70,8 @@ describe("password reset", () => {
       .set("Cookie", cookieHeader);
     expect(me.status).toBe(200);
     expect(me.body.user.email).toBe(email);
+    expect(res.body.data.userId).toBeTruthy();
+    expect(res.body.data.userId).toBe(me.body.user.userId);
     const missingCsrf = await request(app)
       .post("/api/v1/professionals/logout")
       .set("Cookie", cookieHeader);
@@ -110,6 +112,7 @@ describe("password reset", () => {
       .send({ token: resetToken, password: "NewPassword123!" });
     expect(res.status).toBe(200);
     expect(res.body.data.requiresEmailVerification).toBe(true);
+    expect(res.body.data.userId).toBeUndefined();
     expect(res.headers["set-cookie"]).toBeUndefined();
     const login = await request(app)
       .post("/api/v1/professionals/login")
@@ -120,11 +123,13 @@ describe("password reset", () => {
       .post("/api/v1/professionals/verify-email")
       .send({ token: registerRes.body.data.verificationToken });
     expect(verify.status).toBe(200);
+    expect(verify.body.data.userId).toBe(registerRes.body.data.id);
     const me = await request(app)
       .get("/api/v1/professionals/me")
       .set("Cookie", buildCookieHeader(verify.headers["set-cookie"]));
     expect(me.status).toBe(200);
     expect(me.body.user.email).toBe(email);
+    expect(me.body.user.userId).toBe(verify.body.data.userId);
   });
 
   it("does not issue cookies or change the password for an expired reset token", async () => {
@@ -204,6 +209,7 @@ describe("password reset", () => {
 
 describe("email verification", () => {
   it("authenticates the verified account with working CSRF and refresh cookies", async () => {
+    const otherAccount = await registerAndLogin(app, "verify-other@example.com");
     const registerRes = await request(app)
       .post("/api/v1/professionals/register")
       .send({ email: "verify-session@example.com", password: TEST_PASSWORD });
@@ -212,9 +218,11 @@ describe("email verification", () => {
 
     const verifyRes = await request(app)
       .post("/api/v1/professionals/verify-email")
+      .set("Cookie", otherAccount.cookieHeader)
       .send({ token: registerRes.body.data.verificationToken });
     expect(verifyRes.status).toBe(200);
     expect(verifyRes.body.data.message).toBe("Email verified successfully.");
+    expect(verifyRes.body.data.userId).toBe(registerRes.body.data.id);
 
     const cookies: string[] = verifyRes.headers["set-cookie"];
     const cookieHeader = buildCookieHeader(cookies);
@@ -229,6 +237,12 @@ describe("email verification", () => {
       .set("Cookie", cookieHeader);
     expect(me.status).toBe(200);
     expect(me.body.user.email).toBe("verify-session@example.com");
+    expect(me.body.user.userId).toBe(verifyRes.body.data.userId);
+    const previousMe = await request(app)
+      .get("/api/v1/professionals/me")
+      .set("Cookie", otherAccount.cookieHeader);
+    expect(previousMe.status).toBe(200);
+    expect(previousMe.body.user.userId).not.toBe(verifyRes.body.data.userId);
 
     const payload = {
       firstName: "Maria",

@@ -32,4 +32,27 @@ describe("GET /docs-json", () => {
     expect(res.body.components.schemas.ReminderPreviewResponse.properties.data.required)
       .toEqual(["message", "encoding", "units", "segments", "withinLimit"]);
   });
+
+  it("documents the account ID in verification and verified reset responses", async () => {
+    const res = await request(app).get("/docs-json");
+    const paths = res.body.paths;
+    const verification = paths["/api/v1/professionals/verify-email"].post
+      .responses["200"].content["application/json"].schema.properties.data;
+    expect(verification.required).toContain("userId");
+    expect(verification.properties.userId.type).toBe("string");
+
+    const reset = paths["/api/v1/professionals/reset-password"].post
+      .responses["200"].content["application/json"].schema.properties.data;
+    const verified = reset.oneOf.find(
+      (variant: { properties: { requiresEmailVerification: { enum: boolean[] } } }) =>
+        variant.properties.requiresEmailVerification.enum.includes(false),
+    );
+    const unverified = reset.oneOf.find(
+      (variant: { properties: { requiresEmailVerification: { enum: boolean[] } } }) =>
+        variant.properties.requiresEmailVerification.enum.includes(true),
+    );
+    expect(verified.required).toContain("userId");
+    expect(verified.properties.userId.type).toBe("string");
+    expect(unverified.required).not.toContain("userId");
+  });
 });

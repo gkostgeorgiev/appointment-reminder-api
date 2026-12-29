@@ -49,6 +49,8 @@ The essentials that this spec cannot express:
    verification link grants account access and must be kept private.
    Password reset signs in verified accounts; for unverified accounts,
    \`data.requiresEmailVerification\` is true and no cookies are issued.
+   After verification or a verified-account reset, compare \`data.userId\`
+   with \`/me\` before assuming the browser is signed in to that account.
 6. **On 401, \`POST /api/v1/professionals/refresh\` rotates all three cookies**
    and the original request can be retried once. Refresh tokens are single-use,
    so concurrent refreshes must be de-duplicated client-side.

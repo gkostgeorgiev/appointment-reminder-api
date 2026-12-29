@@ -147,6 +147,11 @@ export interface VerifyEmailRequest {
   token: string;
 }
 
+export interface VerifyEmailResponse {
+  message: string;
+  userId: string;
+}
+
 export interface ResendVerificationRequest {
   email: string;
 }
@@ -157,11 +162,9 @@ export interface ResendVerificationResponse {
   verificationToken?: string;
 }
 
-export interface ResetPasswordResponse {
-  message: string;
-  /** If true, no session was issued; the user must verify their email. */
-  requiresEmailVerification: boolean;
-}
+export type ResetPasswordResponse =
+  | { message: string; requiresEmailVerification: false; userId: string }
+  | { message: string; requiresEmailVerification: true };
 
 /* -------------------------------------------------------------------------- */
 /* Customer                                                                    */

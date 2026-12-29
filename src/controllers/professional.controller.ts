@@ -261,6 +261,7 @@ export const resetPassword = async (req: Request, res: Response) => {
   return sendResponse(res, 200, {
     message: "Password has been reset successfully.",
     requiresEmailVerification: false,
+    userId: professional.id,
   });
 };
 
@@ -337,6 +338,7 @@ export const verifyEmail = async (req: Request, res: Response) => {
 
   return sendResponse(res, 200, {
     message: "Email verified successfully.",
+    userId: professional.id,
   });
 };
 

@@ -406,7 +406,9 @@
  *       accounts receive the same three authentication cookies as login;
  *       unverified accounts receive no cookies and must verify their email.
  *       Browser requests must include credentials. The response field
- *       requiresEmailVerification identifies which flow to follow.
+ *       requiresEmailVerification identifies which flow to follow. When false,
+ *       userId identifies the reset account; compare it with /me before
+ *       treating the browser as signed in.
  *     requestBody:
  *       required: true
  *       content:
@@ -443,15 +445,28 @@
  *                 status:
  *                   type: integer
  *                 data:
- *                   type: object
- *                   required: [message, requiresEmailVerification]
- *                   properties:
- *                     message:
- *                       type: string
- *                       example: Password has been reset successfully.
- *                     requiresEmailVerification:
- *                       type: boolean
- *                       description: True when email verification is still required and no session was issued.
+ *                   oneOf:
+ *                     - type: object
+ *                       required: [message, requiresEmailVerification, userId]
+ *                       properties:
+ *                         message:
+ *                           type: string
+ *                           example: Password has been reset successfully.
+ *                         requiresEmailVerification:
+ *                           type: boolean
+ *                           enum: [false]
+ *                         userId:
+ *                           type: string
+ *                           description: Account ID to compare with /me.
+ *                     - type: object
+ *                       required: [message, requiresEmailVerification]
+ *                       properties:
+ *                         message:
+ *                           type: string
+ *                           example: Password has been reset successfully. Please verify your email before logging in.
+ *                         requiresEmailVerification:
+ *                           type: boolean
+ *                           enum: [true]
  *       400:
  *         description: Invalid or expired reset token
  */
@@ -468,7 +483,8 @@
  *       `/resend-verification`). On success, marks the account verified and
  *       sets the same token, csrfToken, and refreshToken cookies as login.
  *       The link grants account access and must be kept private. Browser
- *       requests must include credentials to accept the cookies.
+ *       requests must include credentials to accept the cookies. Compare the
+ *       returned userId with /me before treating the browser as signed in.
  *     requestBody:
  *       required: true
  *       content:
@@ -501,11 +517,14 @@
  *                   type: integer
  *                 data:
  *                   type: object
- *                   required: [message]
+ *                   required: [message, userId]
  *                   properties:
  *                     message:
  *                       type: string
  *                       example: Email verified successfully.
+ *                     userId:
+ *                       type: string
+ *                       description: Account ID to compare with /me.
  *       400:
  *         description: Invalid or expired verification token
  */

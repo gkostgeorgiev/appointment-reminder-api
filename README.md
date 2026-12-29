@@ -155,7 +155,7 @@ Request body
 
 POST /api/v1/professionals/verify-email
 
-Consumes the single-use token, marks the account verified, and sets the same three authentication cookies as login. Browser requests must include credentials. The verification link grants account access and must be kept private.
+Consumes the single-use token, marks the account verified, sets the same three authentication cookies as login, and returns `data.userId`. Browser requests must include credentials and compare `data.userId` with `/professionals/me` before treating the browser as signed in. The verification link grants account access and must be kept private.
 
 Request body
 
@@ -267,7 +267,7 @@ Request body
 }
 ```
 
-On success, previous access and refresh tokens are invalidated. For a verified account, the response sets the same authentication cookies as login and `data.requiresEmailVerification` is `false`; browser requests must include credentials. For an unverified account, no cookies are set and `data.requiresEmailVerification` is `true`: the user must verify their email before signing in.
+On success, previous access and refresh tokens are invalidated. For a verified account, the response sets the same authentication cookies as login and includes `data.requiresEmailVerification: false` and `data.userId`. Browser requests must include credentials and compare that ID with `/professionals/me` before treating the browser as signed in. For an unverified account, no cookies or `userId` are returned and `data.requiresEmailVerification` is `true`: the user must verify their email before signing in.
 
 ---
 

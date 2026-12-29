@@ -49,6 +49,7 @@ import type {
   UpdateCustomerRequest,
   UpdateReminderSettingsRequest,
   VerifyEmailRequest,
+  VerifyEmailResponse,
 } from "./api-types.js";
 
 /* -------------------------------------------------------------------------- */
@@ -265,7 +266,7 @@ export const auth = {
 
   /** Verifies the email and signs in by setting the authentication cookies. */
   verifyEmail: (body: VerifyEmailRequest) =>
-    request<MessageResponse>("/professionals/verify-email", { method: "POST", body }),
+    request<VerifyEmailResponse>("/professionals/verify-email", { method: "POST", body }),
 
   resendVerification: (body: ResendVerificationRequest) =>
     request<ResendVerificationResponse>("/professionals/resend-verification", {
