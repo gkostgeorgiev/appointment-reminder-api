@@ -128,8 +128,8 @@ export const setSessionExpiredHandler = (handler: () => void) => {
 
 /**
  * The csrfToken cookie is deliberately not httpOnly so it can be read here.
- * It is re-issued on every login and every refresh, so it must be read at
- * request time rather than cached.
+ * It is re-issued on verification, login, refresh, and password change, so it
+ * must be read at request time rather than cached.
  */
 const readCsrfToken = (): string | undefined => {
   if (typeof document === "undefined") return undefined;
@@ -262,6 +262,7 @@ export const auth = {
   register: (body: RegisterRequest) =>
     request<RegisterResponse>("/professionals/register", { method: "POST", body }),
 
+  /** Verifies the email and signs in by setting the authentication cookies. */
   verifyEmail: (body: VerifyEmailRequest) =>
     request<MessageResponse>("/professionals/verify-email", { method: "POST", body }),
 

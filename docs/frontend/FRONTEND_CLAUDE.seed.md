@@ -85,8 +85,10 @@ These cause silent, hard-to-debug failures if broken:
 The backend's auth flow forces these routes to exist:
 
 - `/verify-email?token=...` — registration does **not** log the user in, and
-  login returns `403` until the email is verified. This route consumes the
-  token from the emailed link.
+  login returns `403` until the email is verified. POST the token with
+  credentials included; success sets the auth cookies and signs the user in.
+  The link grants account access: keep it private, remove it from the URL
+  after use, and do not send it to analytics or third parties.
 - `/reset-password?token=...` — target of the password-reset email. The
   backend builds the link as `${FRONTEND_URL}/reset-password?token=...`, so
   `FRONTEND_URL` on the backend must point here once deployed.

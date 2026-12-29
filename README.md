@@ -137,7 +137,7 @@ POST /api/v1/professionals/register
 
 Creates a new professional account and emails a verification link (valid 24 hours) via Resend. No session is created at this point — the response contains no token, and no cookies are set. The account must be verified before login will succeed.
 
-Outside production (`NODE_ENV !== "production"`), the response also includes `verificationToken` — the raw token, directly usable with `/verify-email` — so you can test with made-up addresses (e.g. `test1@example.com`) without needing a real, deliverable inbox. `/resend-verification` does the same. This is never present in production.
+Outside production (`NODE_ENV !== "production"`), the response also includes `verificationToken` — the raw token, directly usable with `/verify-email` — so you can test with made-up addresses (e.g. `test1@example.com`) without needing a real, deliverable inbox. `/resend-verification` does the same. This is never present in production. Since the token now grants account access, never expose a non-production environment to untrusted users or use real accounts there.
 
 Request body
 
@@ -155,7 +155,7 @@ Request body
 
 POST /api/v1/professionals/verify-email
 
-Consumes the single-use token from the verification email and marks the account verified.
+Consumes the single-use token, marks the account verified, and sets the same three authentication cookies as login. Browser requests must include credentials. The verification link grants account access and must be kept private.
 
 Request body
 

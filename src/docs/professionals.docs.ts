@@ -199,7 +199,8 @@
  *       Creates the account and emails a verification link (valid 24 hours)
  *       via Resend. No session is issued at this point - `data` contains no
  *       token, and no cookies are set. The account must be verified (see
- *       `/verify-email`) before `/login` will succeed. Outside production,
+ *       `/verify-email`) before `/login` will succeed; verification also signs
+ *       the professional in. Outside production,
  *       `data.verificationToken` also carries the raw token directly, so it
  *       can be verified without needing a real, deliverable inbox.
  *     responses:
@@ -454,8 +455,10 @@
  *     security: []
  *     description: >
  *       Consumes the single-use token emailed on registration (or by
- *       `/resend-verification`). On success, marks the account verified so
- *       that `/login` will succeed.
+ *       `/resend-verification`). On success, marks the account verified and
+ *       sets the same token, csrfToken, and refreshToken cookies as login.
+ *       The link grants account access and must be kept private. Browser
+ *       requests must include credentials to accept the cookies.
  *     requestBody:
  *       required: true
  *       content:
@@ -470,7 +473,12 @@
  *                 example: 9f1c2e...64-hex-chars
  *     responses:
  *       200:
- *         description: Email verified successfully
+ *         description: Email verified and authentication cookies set
+ *         headers:
+ *           Set-Cookie:
+ *             schema:
+ *               type: string
+ *             description: Access, CSRF, and refresh cookies are sent as separate Set-Cookie headers.
  *         content:
  *           application/json:
  *             schema:
@@ -487,7 +495,7 @@
  *                   properties:
  *                     message:
  *                       type: string
- *                       example: Email verified successfully. Please log in.
+ *                       example: Email verified successfully.
  *       400:
  *         description: Invalid or expired verification token
  */

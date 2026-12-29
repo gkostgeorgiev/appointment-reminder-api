@@ -297,6 +297,8 @@ export const verifyEmail = async (req: Request, res: Response) => {
   const { token } = req.validated!.body as VerifyEmailInput;
 
   const tokenHash = hashVerificationToken(token);
+  const { rawToken: refreshToken, tokenHash: refreshTokenHash, expiresAt } =
+    generateRefreshToken();
 
   // Atomic find-and-clear, same reasoning as resetPassword: verifying and
   // clearing the token in one update closes the window where two concurrent
@@ -311,6 +313,8 @@ export const verifyEmail = async (req: Request, res: Response) => {
         isEmailVerified: true,
         emailVerificationTokenHash: null,
         emailVerificationTokenExpires: null,
+        refreshTokenHash,
+        refreshTokenExpires: expiresAt,
       },
     },
   );
@@ -319,8 +323,14 @@ export const verifyEmail = async (req: Request, res: Response) => {
     throw new ErrorResponse("Invalid or expired verification token", 400);
   }
 
+  const accessToken = generateToken({
+    userId: professional.id,
+    email: professional.email,
+  });
+  setAuthCookies(res, accessToken, refreshToken);
+
   return sendResponse(res, 200, {
-    message: "Email verified successfully. Please log in.",
+    message: "Email verified successfully.",
   });
 };
 

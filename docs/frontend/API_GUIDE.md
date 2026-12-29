@@ -106,8 +106,8 @@ localhost ports, so avoid simultaneous sessions against different local APIs.
 
 ```
 POST /api/v1/professionals/register        201, account created, NOT logged in
-POST /api/v1/professionals/verify-email    200, account usable
-POST /api/v1/professionals/login           200, sets 3 cookies
+POST /api/v1/professionals/verify-email    200, verifies account and sets 3 cookies
+POST /api/v1/professionals/login           200, sets 3 cookies (for later sessions)
   ... authenticated requests ...
 POST /api/v1/professionals/refresh         200, rotates cookies (when the access token expires)
 POST /api/v1/professionals/logout          200, clears cookies server- and client-side
@@ -115,8 +115,10 @@ POST /api/v1/professionals/logout          200, clears cookies server- and clien
 
 **Registration does not log you in and does not set cookies.** It creates the account with `isEmailVerified: false` and emails a verification link. `POST /login` throws `403 "Please verify your email before logging in"` until the email is verified. The frontend must therefore have:
 
-- a `/verify-email?token=...` route that POSTs the token to `/api/v1/professionals/verify-email`, and
+- a `/verify-email?token=...` route that POSTs the token to `/api/v1/professionals/verify-email` with `credentials: "include"`, then proceeds to the authenticated app on success, and
 - a "resend verification email" affordance, since the token expires after 24h.
+
+Verification sets the same three cookies as login. The single-use verification link grants account access: keep it private, remove the token from the browser URL after use, and avoid sending it to analytics or third parties. If verification fails or the cookies cannot be accepted, do not treat the user as signed in.
 
 **Password reset** works the same way: `/forgot-password` emails a link to `${FRONTEND_URL}/reset-password?token=...`, so the frontend needs a `/reset-password` route that POSTs `{ token, password }` to `/api/v1/professionals/reset-password`. Reset tokens expire after 1h. `FRONTEND_URL` is a backend env var — it must be pointed at the deployed frontend once it exists.
 
@@ -134,7 +136,7 @@ All three are `Secure; SameSite=None`.
 
 Read `csrfToken` from `document.cookie` and set it as the `x-csrf-token` header on every mutation. Because the cookie is deliberately not `httpOnly`, this is a plain `document.cookie` read — there is no endpoint to fetch it from.
 
-The cookie is **re-issued with a new value on every login, every refresh, and every successful change-password**. Read it fresh at request time; do not cache it in a module variable at app start.
+The cookie is **re-issued with a new value on every successful verification, login, refresh, and change-password**. Read it fresh at request time; do not cache it in a module variable at app start.
 
 ### 2.4 Token refresh
 
@@ -474,19 +476,15 @@ curl -s -X POST $BASE/professionals/register \
   -H 'Content-Type: application/json' \
   -d '{"email":"you@example.com","password":"aVeryGoodPassword","profession":"Dentist"}'
 
-# 2. verify with the token from the email link
-curl -s -X POST $BASE/professionals/verify-email \
-  -H 'Content-Type: application/json' -d '{"token":"TOKEN_FROM_EMAIL"}'
-
-# 3. login — you should see three Set-Cookie headers
-curl -si -c $JAR -X POST $BASE/professionals/login \
+# 2. verify with the token from the email link — saves three cookies
+curl -si -c $JAR -X POST $BASE/professionals/verify-email \
   -H 'Content-Type: application/json' \
-  -d '{"email":"you@example.com","password":"aVeryGoodPassword"}' | grep -i set-cookie
+  -d '{"token":"TOKEN_FROM_EMAIL"}' | grep -i set-cookie
 
-# 4. authenticated GET
+# 3. authenticated GET
 curl -s -b $JAR $BASE/professionals/me
 
-# 5. authenticated mutation — the CSRF header must match the cookie
+# 4. authenticated mutation — the CSRF header must match the cookie
 CSRF=$(grep csrfToken $JAR | awk '{print $7}')
 curl -s -b $JAR -X POST $BASE/customers \
   -H 'Content-Type: application/json' -H "x-csrf-token: $CSRF" \
@@ -494,4 +492,4 @@ curl -s -b $JAR -X POST $BASE/customers \
 # phone comes back as "359888123456"
 ```
 
-If step 5 returns `403`, the CSRF wiring is wrong. If step 4 returns `401`, the cookie handling is wrong. Fix those before touching any UI framework.
+If step 4 returns `403`, the CSRF wiring is wrong. If step 3 returns `401`, the cookie handling is wrong. Fix those before touching any UI framework.

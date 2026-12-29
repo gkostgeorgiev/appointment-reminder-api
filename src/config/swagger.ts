@@ -34,8 +34,8 @@ The essentials that this spec cannot express:
    "include" })\`).
 2. **Mutations need a CSRF header.** Every \`POST\`/\`PATCH\`/\`DELETE\` must send
    \`x-csrf-token\` matching the \`csrfToken\` cookie, or it is rejected with 403.
-   The cookie is deliberately readable by JS, and is re-issued on every login
-   and refresh — read it at request time.
+   The cookie is deliberately readable by JS, and is re-issued on verification,
+   login and refresh — read it at request time.
 3. **Cookies are \`Secure; SameSite=None\` in every environment**, so a local
    frontend dev server must be served over HTTPS or the cookies are never set
    or sent. The frontend origin must also be in the server's \`CORS_ORIGIN\`
@@ -44,8 +44,9 @@ The essentials that this spec cannot express:
    \`refreshToken\` (30d, scoped to \`/api/v1/professionals\`) — and returns no
    body payload. Call \`GET /api/v1/professionals/me\` to identify the session.
 5. **Registration does not log you in.** The account is created unverified and
-   \`POST /login\` returns 403 until \`POST /verify-email\` has consumed the
-   emailed token.
+   \`POST /login\` returns 403 until verification. \`POST /verify-email\`
+   consumes the emailed token and sets the same three cookies as login. The
+   verification link grants account access and must be kept private.
 6. **On 401, \`POST /api/v1/professionals/refresh\` rotates all three cookies**
    and the original request can be retried once. Refresh tokens are single-use,
    so concurrent refreshes must be de-duplicated client-side.
