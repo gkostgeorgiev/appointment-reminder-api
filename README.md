@@ -666,6 +666,11 @@ SENTRY_DSN=https://...@...ingest.sentry.io/...
 
 # Running Locally
 
+For live frontend testing against the development database, follow the
+[frontend local development guide](docs/frontend/API_GUIDE.md#local-frontend-development-with-the-development-database).
+It covers the restricted Atlas user, disabled reminder worker, real email
+side effects, HTTPS, and checks to avoid accidentally using production.
+
 Install dependencies
 
 ```

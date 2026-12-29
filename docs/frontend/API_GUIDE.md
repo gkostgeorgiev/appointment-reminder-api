@@ -11,6 +11,75 @@ The OpenAPI spec is accurate for *shapes* — paths, request bodies, status code
 
 ---
 
+## Local frontend development with the development database
+
+The local frontend can use a locally running copy of the real API, connected to
+the Atlas `appointment-reminder-dev` database. There is no separate hosted
+staging API. The frontend never connects to MongoDB directly and must not
+contain a MongoDB URI or any backend credentials.
+
+**Before starting the API**, the person configuring the backend must:
+
+1. In Atlas, create a dedicated development database user with `readWrite`
+   access restricted to `appointment-reminder-dev`. Check its effective roles
+   and remove broader database permissions; do not reuse the production user.
+   The databases share a cluster, so a separate database name alone is not a
+   strong isolation boundary.
+2. Privately configure the backend's gitignored `.env`: set `MONGO_URI` to the
+   Atlas connection string whose **database path** is
+   `/appointment-reminder-dev`, using that restricted user. Keep any necessary
+   connection options after the path. Set `NODE_ENV=development`,
+   `RUN_REMINDER_WORKER=false`, `CORS_ORIGIN=https://localhost:5173` and
+   `FRONTEND_URL=https://localhost:5173` (adjust the port to match the
+   frontend). Never share or commit the URI or credentials.
+3. Configure the other required backend variables according to the backend's
+   `.env.example`. The application validates Twilio and Resend configuration
+   even when the reminder worker is disabled. Do not put live Twilio
+   credentials in the local setup. Leave `PERSONAL_NUMBER` unset and do not
+   call the development-only `/api/dev/test-sms` route.
+4. Confirm no other API instance or worker with SMS enabled is connected to
+   the development database. The worker setting affects only the process where
+   it is configured. Disabling it prevents scheduled reminders, but does not
+   mock the SMS service. Registration, verification resends, and password
+   resets still attempt to send email through Resend; use a controlled test
+   inbox or a safe email sandbox. Use synthetic customer data only.
+5. In MongoDB Compass, verify the cluster and database name independently.
+   The backend's `/health` confirms connectivity, **not which database is in
+   use**. The API does not enforce the development database name at startup:
+   verify the URI and restricted user's permissions before creating data.
+
+Run the backend locally with `yarn dev`, using trusted `certs/dev-cert.pem`
+and `certs/dev-key.pem` for `https://localhost:5000` (see the backend README).
+Run the frontend over HTTPS at `https://localhost:5173`, with the same hostname
+(`localhost`, not `127.0.0.1`) and a trusted certificate. Configure the
+reference client explicitly at frontend startup:
+
+```ts
+configureApi({ origin: "https://localhost:5000" });
+```
+
+In the real frontend, take that origin from its development configuration
+instead of hardcoding it for every build. The reference client defaults to
+**production** if `configureApi` is not called. Check the browser's Network
+panel before submitting data: API requests must go to the local API, not
+`api.napomnyane.eu`. Register or log in with a development-only account, create
+one clearly labelled synthetic record, and confirm in Compass that it appears
+in `appointment-reminder-dev`. Do not continue if any check fails.
+
+The local API returns `verificationToken` in the registration response in
+development, allowing account verification without a delivered email; it
+still attempts the email send. Never expose the local development API or
+verification tokens publicly. Login, authenticated reads and a
+create/update/delete should all be checked in a browser.
+
+The CSRF cookie is host-only. Different ports on `localhost` share that host,
+so frontend JavaScript can read it; a different API hostname cannot be solved
+by CORS alone. For different hostnames, use a same-origin API proxy or make a
+separately reviewed backend auth change. Cookies are also shared across
+localhost ports, so avoid simultaneous sessions against different local APIs.
+
+---
+
 ## 1. Read this first — the eight things the OpenAPI spec won't tell you
 
 1. **Every request must send `credentials: "include"`.** Auth is cookie-only. There is no `Authorization: Bearer` support anywhere. A `fetch` without `credentials: "include"` will be silently unauthenticated (401) no matter how correct everything else is.
@@ -19,7 +88,7 @@ The OpenAPI spec is accurate for *shapes* — paths, request bodies, status code
 
 3. **The auth cookies are `Secure; SameSite=None` in every environment.** That means **your local dev server must be served over HTTPS** — cookies will not be set or sent over `http://localhost`. Use `mkcert` plus your dev server's HTTPS option. This is the single most common way to lose an afternoon on this API.
 
-4. **Your origin must be on the backend's `CORS_ORIGIN` allowlist** (comma-separated, exact origins, no wildcards — credentialed CORS forbids `*`). Add both your local HTTPS dev origin and the deployed frontend origin. It is a backend env var on Render; get it set before you start.
+4. **Your origin must be on the backend's `CORS_ORIGIN` allowlist** (comma-separated, exact origins, no wildcards — credentialed CORS forbids `*`). Configure it on the backend you actually use: local `.env` for the local API, or Render for the deployed API. CORS alone does not make a host-only CSRF cookie readable from a different hostname.
 
 5. **Success responses are enveloped: `{ ok, status, data }`.** Errors are `{ ok: false, status, message, requestId }`. **Four cases break the envelope** — see §3.1. Write one unwrapping helper and route everything through it.
 

@@ -29,6 +29,11 @@ change, say so explicitly rather than working around it on the client.
 - Production API: `https://api.napomnyane.eu` (all paths under `/api/v1`)
 - Interactive API reference: <https://api.napomnyane.eu/docs>
 - OpenAPI spec: <https://api.napomnyane.eu/docs-json>
+- Local live testing: use the local API and development database as described
+  in the guide's "Local frontend development with the development database"
+  section. Explicitly configure the local API origin; the reference client
+  otherwise defaults to production. Never put database credentials in the
+  frontend.
 
 ## Read before writing any network code
 
@@ -65,9 +70,10 @@ These cause silent, hard-to-debug failures if broken:
 3. **Local dev must run over HTTPS.** The auth cookies are `Secure;
    SameSite=None`, so they are neither set nor sent over `http://localhost`.
    Use `mkcert` and the dev server's HTTPS option.
-4. This origin must be in the backend's `CORS_ORIGIN` allowlist (a Render env
-   var, comma-separated, exact origins — credentialed CORS forbids wildcards).
-   Both the local HTTPS dev origin and the deployed origin need to be there.
+4. This origin must be in the target backend's `CORS_ORIGIN` allowlist
+   (comma-separated, exact origins — credentialed CORS forbids wildcards).
+   Local frontend and API should both use `localhost` as their hostname:
+   CORS alone cannot make the host-only CSRF cookie readable across hostnames.
 5. Request bodies are strict — an unknown key is a `400`. Never round-trip a
    fetched object into a `PATCH`; send only changed fields.
 6. `401` is recovered by a single-flight refresh-and-retry (already in

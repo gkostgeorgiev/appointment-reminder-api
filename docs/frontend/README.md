@@ -55,14 +55,16 @@ debugging instead of by reading. Hence `API_GUIDE.md`.
 
 ## Before the frontend work starts
 
-1. **Add the frontend's origins to `CORS_ORIGIN`** on Render (comma-separated,
-   exact origins, no wildcards). Both the local HTTPS dev origin — e.g.
-   `https://localhost:5173` — and the eventual deployed origin.
-2. **Point `FRONTEND_URL`** at the deployed frontend once it exists. It's what
-   builds the password-reset and email-verification links; until then those
-   links go nowhere useful.
-3. Point the frontend agent at `https://api.napomnyane.eu/guide`. It needs
-   nothing else from this repo.
+1. For local live testing, follow **Local frontend development with the
+   development database** in `API_GUIDE.md`. Run the API locally with a
+   development-only database user, explicitly point the frontend at it, and
+   verify the database before creating data.
+2. Configure `CORS_ORIGIN` and `FRONTEND_URL` on the API being used. For the
+   local API, use the local HTTPS frontend origin; on Render, configure the
+   deployed frontend origin.
+3. Point the frontend agent at `https://api.napomnyane.eu/guide`. Changes to the
+   hosted guide are available only after the backend is redeployed; the local
+   API serves the local copy at `https://localhost:5000/guide`.
 
 ## Keeping it accurate
 
