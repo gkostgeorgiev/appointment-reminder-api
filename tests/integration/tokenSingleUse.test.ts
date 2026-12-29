@@ -42,7 +42,116 @@ afterAll(async () => {
   await teardownTestApp(mongod);
 });
 
-describe("password reset token single-use", () => {
+describe("password reset", () => {
+  it("signs a verified account in and invalidates its previous session", async () => {
+    const email = "reset-session@example.com";
+    const previous = await registerAndLogin(app, email);
+    await request(app)
+      .post("/api/v1/professionals/forgot-password")
+      .send({ email });
+    const { sendPasswordResetEmail } = await import("../../src/services/emailService.js");
+    const resetToken = vi.mocked(sendPasswordResetEmail).mock.calls[0][1];
+
+    const res = await request(app)
+      .post("/api/v1/professionals/reset-password")
+      .send({ token: resetToken, password: "NewPassword123!" });
+    expect(res.status).toBe(200);
+    expect(res.body.data.requiresEmailVerification).toBe(false);
+    const cookies: string[] = res.headers["set-cookie"];
+    const cookieHeader = buildCookieHeader(cookies);
+    const csrfToken = extractCookieValue(cookies, "csrfToken");
+    const refreshToken = extractCookieValue(cookies, "refreshToken");
+    expect(extractCookieValue(cookies, "token")).toBeTruthy();
+    expect(csrfToken).toBeTruthy();
+    expect(refreshToken).toBeTruthy();
+
+    const me = await request(app)
+      .get("/api/v1/professionals/me")
+      .set("Cookie", cookieHeader);
+    expect(me.status).toBe(200);
+    expect(me.body.user.email).toBe(email);
+    const missingCsrf = await request(app)
+      .post("/api/v1/professionals/logout")
+      .set("Cookie", cookieHeader);
+    expect(missingCsrf.status).toBe(403);
+    const withCsrf = await request(app)
+      .post("/api/v1/customers")
+      .set("Cookie", cookieHeader)
+      .set("x-csrf-token", csrfToken!)
+      .send({ firstName: "Maria", lastName: "Ivanova", phone: "359888200001" });
+    expect(withCsrf.status).toBe(201);
+    const oldAccess = await request(app)
+      .get("/api/v1/professionals/me")
+      .set("Cookie", previous.cookieHeader);
+    expect(oldAccess.status).toBe(401);
+    const oldRefresh = await request(app)
+      .post("/api/v1/professionals/refresh")
+      .set("Cookie", `refreshToken=${previous.refreshToken}`);
+    expect(oldRefresh.status).toBe(401);
+    const refreshed = await request(app)
+      .post("/api/v1/professionals/refresh")
+      .set("Cookie", `refreshToken=${refreshToken}`);
+    expect(refreshed.status).toBe(200);
+  });
+
+  it("resets an unverified account without signing it in or verifying its email", async () => {
+    const email = "reset-unverified@example.com";
+    const registerRes = await request(app)
+      .post("/api/v1/professionals/register")
+      .send({ email, password: TEST_PASSWORD });
+    await request(app)
+      .post("/api/v1/professionals/forgot-password")
+      .send({ email });
+    const { sendPasswordResetEmail } = await import("../../src/services/emailService.js");
+    const resetToken = vi.mocked(sendPasswordResetEmail).mock.calls[0][1];
+
+    const res = await request(app)
+      .post("/api/v1/professionals/reset-password")
+      .send({ token: resetToken, password: "NewPassword123!" });
+    expect(res.status).toBe(200);
+    expect(res.body.data.requiresEmailVerification).toBe(true);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    const login = await request(app)
+      .post("/api/v1/professionals/login")
+      .send({ email, password: "NewPassword123!" });
+    expect(login.status).toBe(403);
+
+    const verify = await request(app)
+      .post("/api/v1/professionals/verify-email")
+      .send({ token: registerRes.body.data.verificationToken });
+    expect(verify.status).toBe(200);
+    const me = await request(app)
+      .get("/api/v1/professionals/me")
+      .set("Cookie", buildCookieHeader(verify.headers["set-cookie"]));
+    expect(me.status).toBe(200);
+    expect(me.body.user.email).toBe(email);
+  });
+
+  it("does not issue cookies or change the password for an expired reset token", async () => {
+    const email = "reset-expired@example.com";
+    await registerAndLogin(app, email);
+    await request(app)
+      .post("/api/v1/professionals/forgot-password")
+      .send({ email });
+    const { sendPasswordResetEmail } = await import("../../src/services/emailService.js");
+    const resetToken = vi.mocked(sendPasswordResetEmail).mock.calls[0][1];
+    const { Professional } = await import("../../src/models/Professional.js");
+    await Professional.updateOne(
+      { email },
+      { $set: { passwordResetTokenExpires: new Date(Date.now() - 1000) } },
+    );
+
+    const res = await request(app)
+      .post("/api/v1/professionals/reset-password")
+      .send({ token: resetToken, password: "NewPassword123!" });
+    expect(res.status).toBe(400);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    const login = await request(app)
+      .post("/api/v1/professionals/login")
+      .send({ email, password: TEST_PASSWORD });
+    expect(login.status).toBe(200);
+  });
+
   it("only lets one of two concurrent reset requests with the same token succeed", async () => {
     const email = "reset-race@example.com";
     await registerAndLogin(app, email);
@@ -68,6 +177,21 @@ describe("password reset token single-use", () => {
 
     const statuses = [first.status, second.status].sort();
     expect(statuses).toEqual([200, 400]);
+
+    const winner = first.status === 200 ? first : second;
+    const loser = first.status === 400 ? first : second;
+    expect(loser.headers["set-cookie"]).toBeUndefined();
+    const winnerRefresh = extractCookieValue(winner.headers["set-cookie"], "refreshToken");
+    expect(winnerRefresh).toBeTruthy();
+    const refresh = await request(app)
+      .post("/api/v1/professionals/refresh")
+      .set("Cookie", `refreshToken=${winnerRefresh}`);
+    expect(refresh.status).toBe(200);
+    const replay = await request(app)
+      .post("/api/v1/professionals/reset-password")
+      .send({ token: rawResetToken, password: "ReplayPassword123!" });
+    expect(replay.status).toBe(400);
+    expect(replay.headers["set-cookie"]).toBeUndefined();
 
     // Only the winning password actually took effect.
     const winningPassword = first.status === 200 ? "RaceWinner123!" : "RaceLoser123!";

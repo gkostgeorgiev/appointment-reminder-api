@@ -44,6 +44,7 @@ import type {
   ResendVerificationRequest,
   ResendVerificationResponse,
   ResetPasswordRequest,
+  ResetPasswordResponse,
   UpdateAppointmentRequest,
   UpdateCustomerRequest,
   UpdateReminderSettingsRequest,
@@ -128,8 +129,8 @@ export const setSessionExpiredHandler = (handler: () => void) => {
 
 /**
  * The csrfToken cookie is deliberately not httpOnly so it can be read here.
- * It is re-issued on verification, login, refresh, and password change, so it
- * must be read at request time rather than cached.
+ * It is re-issued on verification, login, refresh, password change, and
+ * verified-account password reset, so it must be read at request time.
  */
 const readCsrfToken = (): string | undefined => {
   if (typeof document === "undefined") return undefined;
@@ -291,8 +292,9 @@ export const auth = {
   forgotPassword: (body: ForgotPasswordRequest) =>
     request<MessageResponse>("/professionals/forgot-password", { method: "POST", body }),
 
+  /** Signs in verified accounts; unverified accounts must verify their email. */
   resetPassword: (body: ResetPasswordRequest) =>
-    request<MessageResponse>("/professionals/reset-password", { method: "POST", body }),
+    request<ResetPasswordResponse>("/professionals/reset-password", { method: "POST", body }),
 };
 
 export const reminderSettings = {

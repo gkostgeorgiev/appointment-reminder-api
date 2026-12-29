@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import * as Sentry from "@sentry/node";
 import { Request, Response } from "express";
+import type { HydratedDocument } from "mongoose";
 import z from "zod";
 import {
   clearCsrfCookieOptions,
@@ -15,7 +16,7 @@ import {
 } from "../config/cookies.js";
 import { env } from "../config/env.js";
 import { logger } from "../config/logger.js";
-import { Professional } from "../models/Professional.js";
+import { Professional, type IProfessional } from "../models/Professional.js";
 import { sendPasswordResetEmail, sendVerificationEmail } from "../services/emailService.js";
 import { sendResponse } from "../utils/apiResponse.js";
 import {
@@ -44,6 +45,21 @@ const setAuthCookies = (
   res.cookie(TOKEN_COOKIE, accessToken, tokenCookieOptions);
   res.cookie(CSRF_COOKIE, randomUUID(), csrfCookieOptions);
   res.cookie(REFRESH_TOKEN_COOKIE, refreshToken, refreshTokenCookieOptions);
+};
+
+const issueAuthSession = async (
+  res: Response,
+  professional: HydratedDocument<IProfessional>,
+) => {
+  const token = generateToken({
+    userId: professional.id,
+    email: professional.email,
+  });
+  const { rawToken: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
+  professional.refreshTokenHash = tokenHash;
+  professional.refreshTokenExpires = expiresAt;
+  await professional.save({ validateModifiedOnly: true });
+  setAuthCookies(res, token, refreshToken);
 };
 
 type RegisterInput = z.infer<typeof registerProfessionalSchema>["body"];
@@ -109,17 +125,7 @@ export const loginProfessional = async (req: Request, res: Response) => {
     throw new ErrorResponse("Please verify your email before logging in", 403);
   }
 
-  const token = generateToken({
-    userId: professional.id,
-    email: professional.email,
-  });
-
-  const { rawToken: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
-  professional.refreshTokenHash = tokenHash;
-  professional.refreshTokenExpires = expiresAt;
-  await professional.save({ validateModifiedOnly: true });
-
-  setAuthCookies(res, token, refreshToken);
+  await issueAuthSession(res, professional);
 
   return sendResponse(res, 200);
 };
@@ -243,8 +249,18 @@ export const resetPassword = async (req: Request, res: Response) => {
   professional.password = password;
   await professional.save();
 
+  if (!professional.isEmailVerified) {
+    return sendResponse(res, 200, {
+      message: "Password has been reset successfully. Please verify your email before logging in.",
+      requiresEmailVerification: true,
+    });
+  }
+
+  await issueAuthSession(res, professional);
+
   return sendResponse(res, 200, {
-    message: "Password has been reset successfully. Please log in.",
+    message: "Password has been reset successfully.",
+    requiresEmailVerification: false,
   });
 };
 
@@ -275,17 +291,7 @@ export const changePassword = async (req: Request, res: Response) => {
   // token. Re-issue a fresh pair here so the caller - who just proved they
   // own the account with currentPassword - doesn't get logged out by their
   // own request; only *other* sessions are ended.
-  const token = generateToken({
-    userId: professional.id,
-    email: professional.email,
-  });
-
-  const { rawToken: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
-  professional.refreshTokenHash = tokenHash;
-  professional.refreshTokenExpires = expiresAt;
-  await professional.save({ validateModifiedOnly: true });
-
-  setAuthCookies(res, token, refreshToken);
+  await issueAuthSession(res, professional);
 
   return sendResponse(res, 200, { message: "Password changed successfully." });
 };

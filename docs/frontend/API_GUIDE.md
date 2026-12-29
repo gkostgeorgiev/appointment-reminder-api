@@ -120,7 +120,7 @@ POST /api/v1/professionals/logout          200, clears cookies server- and clien
 
 Verification sets the same three cookies as login. The single-use verification link grants account access: keep it private, remove the token from the browser URL after use, and avoid sending it to analytics or third parties. If verification fails or the cookies cannot be accepted, do not treat the user as signed in.
 
-**Password reset** works the same way: `/forgot-password` emails a link to `${FRONTEND_URL}/reset-password?token=...`, so the frontend needs a `/reset-password` route that POSTs `{ token, password }` to `/api/v1/professionals/reset-password`. Reset tokens expire after 1h. `FRONTEND_URL` is a backend env var — it must be pointed at the deployed frontend once it exists.
+**Password reset:** `/forgot-password` emails a link to `${FRONTEND_URL}/reset-password?token=...`, so the frontend needs a `/reset-password` route that POSTs `{ token, password }` to `/api/v1/professionals/reset-password` with `credentials: "include"`. Reset tokens expire after 1h. A successful response contains `data.requiresEmailVerification`: when `false`, the API sets all three auth cookies and signs the user in; when `true`, no cookies are set and the user must verify their email. Do not assume a `200` means a session was created, or treat a pre-existing session as belonging to the account being reset. Previous sessions for the reset account are invalidated. Keep the reset token private and remove it from the browser URL after capturing it. `FRONTEND_URL` is a backend env var — it must be pointed at the deployed frontend once it exists.
 
 ### 2.2 The three cookies
 
@@ -136,7 +136,7 @@ All three are `Secure; SameSite=None`.
 
 Read `csrfToken` from `document.cookie` and set it as the `x-csrf-token` header on every mutation. Because the cookie is deliberately not `httpOnly`, this is a plain `document.cookie` read — there is no endpoint to fetch it from.
 
-The cookie is **re-issued with a new value on every successful verification, login, refresh, and change-password**. Read it fresh at request time; do not cache it in a module variable at app start.
+The cookie is **re-issued with a new value on every successful verification, login, refresh, change-password, and verified-account password reset**. Read it fresh at request time; do not cache it in a module variable at app start.
 
 ### 2.4 Token refresh
 

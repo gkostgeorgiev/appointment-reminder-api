@@ -91,7 +91,10 @@ The backend's auth flow forces these routes to exist:
   after use, and do not send it to analytics or third parties.
 - `/reset-password?token=...` — target of the password-reset email. The
   backend builds the link as `${FRONTEND_URL}/reset-password?token=...`, so
-  `FRONTEND_URL` on the backend must point here once deployed.
+  `FRONTEND_URL` on the backend must point here once deployed. POST the token
+  and new password with credentials included. If `requiresEmailVerification`
+  is false, the response sets auth cookies; if true, require email verification
+  instead. Keep the reset token private and remove it from the URL.
 - A "resend verification email" affordance (tokens expire after 24h).
 
 Plus the core product surface: login/register, a calendar or agenda view of

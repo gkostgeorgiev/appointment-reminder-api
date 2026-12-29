@@ -402,9 +402,11 @@
  *     security: []
  *     description: >
  *       Consumes the single-use token emailed by forgot-password. On
- *       success, invalidates any JWT issued before the reset (via
- *       passwordChangedAt) - the client must log in again to obtain a
- *       new token.
+ *       success, invalidates previous access and refresh tokens. Verified
+ *       accounts receive the same three authentication cookies as login;
+ *       unverified accounts receive no cookies and must verify their email.
+ *       Browser requests must include credentials. The response field
+ *       requiresEmailVerification identifies which flow to follow.
  *     requestBody:
  *       required: true
  *       content:
@@ -424,7 +426,12 @@
  *                 example: newSecurePassword123
  *     responses:
  *       200:
- *         description: Password reset successfully
+ *         description: Password reset; verified accounts receive authentication cookies
+ *         headers:
+ *           Set-Cookie:
+ *             schema:
+ *               type: string
+ *             description: For verified accounts, access, CSRF, and refresh cookies are sent as separate headers.
  *         content:
  *           application/json:
  *             schema:
@@ -437,11 +444,14 @@
  *                   type: integer
  *                 data:
  *                   type: object
- *                   required: [message]
+ *                   required: [message, requiresEmailVerification]
  *                   properties:
  *                     message:
  *                       type: string
- *                       example: Password has been reset successfully. Please log in.
+ *                       example: Password has been reset successfully.
+ *                     requiresEmailVerification:
+ *                       type: boolean
+ *                       description: True when email verification is still required and no session was issued.
  *       400:
  *         description: Invalid or expired reset token
  */

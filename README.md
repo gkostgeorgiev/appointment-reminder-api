@@ -267,7 +267,7 @@ Request body
 }
 ```
 
-On success, the password is updated and any JWT issued before the reset is invalidated — the client must log in again.
+On success, previous access and refresh tokens are invalidated. For a verified account, the response sets the same authentication cookies as login and `data.requiresEmailVerification` is `false`; browser requests must include credentials. For an unverified account, no cookies are set and `data.requiresEmailVerification` is `true`: the user must verify their email before signing in.
 
 ---
 
