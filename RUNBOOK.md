@@ -28,6 +28,10 @@ Render service settings:
 
 `PORT` is supplied by Render at runtime — the app already reads it from `env.PORT` (`src/config/env.ts`), no code change needed.
 
+The offline password blocklist is bundled with the compiled application. Its
+source, license, snapshot and update procedure are in `src/data/NOTICE.md`.
+It is a finite historical list; it does not detect every compromised password.
+
 ---
 
 # Environment & secrets

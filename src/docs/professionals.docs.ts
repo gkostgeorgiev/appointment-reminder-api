@@ -189,7 +189,8 @@
  *                 example: doctor@example.com
  *               password:
  *                 type: string
- *                 minLength: 8
+ *                 minLength: 12
+ *                 description: At most 72 UTF-8 bytes; common or compromised passwords are rejected.
  *                 example: securePassword123
  *               profession:
  *                 type: string
@@ -424,7 +425,8 @@
  *                 example: 9f1c2e...64-hex-chars
  *               password:
  *                 type: string
- *                 minLength: 8
+ *                 minLength: 12
+ *                 description: At most 72 UTF-8 bytes; common or compromised passwords are rejected.
  *                 example: newSecurePassword123
  *     responses:
  *       200:
@@ -669,8 +671,8 @@
  *                 example: securePassword123
  *               newPassword:
  *                 type: string
- *                 minLength: 8
- *                 description: Must differ from currentPassword.
+ *                 minLength: 12
+ *                 description: At most 72 UTF-8 bytes; common or compromised passwords are rejected. Must differ from currentPassword.
  *                 example: newSecurePassword123
  *     responses:
  *       200:

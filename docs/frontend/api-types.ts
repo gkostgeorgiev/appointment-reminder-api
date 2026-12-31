@@ -58,7 +58,7 @@ export interface Paginated<T> {
 
 export interface RegisterRequest {
   email: string;
-  /** min 8 characters */
+  /** At least 12 Unicode code points, at most 72 UTF-8 bytes; common or compromised passwords are rejected. */
   password: string;
   profession?: string;
 }
@@ -105,14 +105,14 @@ export interface ForgotPasswordRequest {
 
 export interface ResetPasswordRequest {
   token: string;
-  /** min 8 characters */
+  /** At least 12 Unicode code points, at most 72 UTF-8 bytes; common or compromised passwords are rejected. */
   password: string;
 }
 
 /** `POST /change-password` — auth + CSRF required. On success, all three auth cookies are re-issued. */
 export interface ChangePasswordRequest {
   currentPassword: string;
-  /** min 8 characters, must differ from currentPassword */
+  /** At least 12 Unicode code points, at most 72 UTF-8 bytes; not blocklisted and different from currentPassword. */
   newPassword: string;
 }
 

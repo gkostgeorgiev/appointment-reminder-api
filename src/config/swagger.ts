@@ -51,6 +51,9 @@ The essentials that this spec cannot express:
    \`data.requiresEmailVerification\` is true and no cookies are issued.
    After verification or a verified-account reset, compare \`data.userId\`
    with \`/me\` before assuming the browser is signed in to that account.
+   New passwords require 12 Unicode code points, at most 72 UTF-8 bytes,
+   and must not be on the offline common/compromised-password blocklist.
+   Existing sign-in rules are unchanged.
 6. **On 401, \`POST /api/v1/professionals/refresh\` rotates all three cookies**
    and the original request can be retried once. Refresh tokens are single-use,
    so concurrent refreshes must be de-duplicated client-side.

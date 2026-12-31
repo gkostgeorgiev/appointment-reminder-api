@@ -122,6 +122,10 @@ Verification sets the same three cookies as login and returns `data.userId` for 
 
 **Password reset:** `/forgot-password` emails a link to `${FRONTEND_URL}/reset-password?token=...`, so the frontend needs a `/reset-password` route that POSTs `{ token, password }` to `/api/v1/professionals/reset-password` with `credentials: "include"`. Reset tokens expire after 1h. A successful response contains `data.requiresEmailVerification`: when `false`, the API sets all three auth cookies and returns `data.userId` for the reset account; when `true`, no cookies or `userId` are returned and the user must verify their email. Previous sessions for the reset account are invalidated. Keep the reset token private and remove it from the browser URL after capturing it. `FRONTEND_URL` is a backend env var — it must be pointed at the deployed frontend once it exists.
 
+**New passwords** on registration, reset and change must have at least 12 Unicode code points and at most 72 UTF-8 bytes. The byte limit is not a character limit: non-ASCII characters can take multiple bytes. Spaces, Unicode and password-manager-generated passwords are allowed; there are no uppercase, number or symbol requirements. The API rejects exact matches to its offline common/compromised-password list with a `400` validation error; the list is a finite historical snapshot, not a guarantee. Show the returned validation messages and allow paste and password managers. An invalid password does not consume a reset token.
+
+Sign-in retains its existing rules for previously created passwords, including the legacy bcrypt 72-byte behavior. Do not enforce the new-password policy on login or the current-password field. The frontend may show all signed-in users a non-blocking recommendation to update older passwords; the API does not identify which accounts need an upgrade.
+
 **Confirm the intended session after verification or a verified-account reset:** call `GET /api/v1/professionals/me` with credentials and compare `user.userId` with the response's `data.userId`. Continue to the app only if they match. If `/me` fails or the IDs differ, fall back to sign-in; cookies may have been rejected or a pre-existing session may belong to another account. A `200` from verification or reset alone does not confirm the browser accepted the new cookies.
 
 ### 2.2 The three cookies
@@ -182,7 +186,7 @@ POST /api/v1/professionals/change-password    (auth + CSRF required)
 { "currentPassword": "...", "newPassword": "..." }
 ```
 
-Unlike `/reset-password`, this requires the account's *current* password, not an emailed token — it's for a logged-in settings screen, not the "forgot password" flow. `newPassword` must be at least 8 characters and different from `currentPassword`, or you get a `400`. A wrong `currentPassword` gives `401`. It's rate-limited per authenticated account (5 failed attempts per 15 minutes); a repeated wrong-password guess returns `429`.
+Unlike `/reset-password`, this requires the account's *current* password, not an emailed token — it's for a logged-in settings screen, not the "forgot password" flow. `newPassword` must satisfy the new-password policy in §2.1 and differ from `currentPassword`, or you get a `400`. A wrong `currentPassword` gives `401`. It's rate-limited per authenticated account (5 failed attempts per 15 minutes); a repeated wrong-password guess returns `429`.
 
 On success it responds `200 { "ok": true, "status": 200, "data": { "message": "..." } }` **and re-issues all three cookies** — the caller stays logged in on the current device. Every *other* session (and the previous refresh token) is invalidated server-side, so treat this the same as a login/refresh for the purpose of re-reading `csrfToken` afterward (§2.3).
 
@@ -404,19 +408,19 @@ All paths prefixed with `https://api.napomnyane.eu/api/v1`. **A** = requires aut
 
 | Method | Path | | Notes |
 |---|---|---|---|
-| POST | `/professionals/register` | | `{ email, password (min 8), profession? }` → 201, no session |
+| POST | `/professionals/register` | | `{ email, password (see §2.1), profession? }` → 201, no session |
 | POST | `/professionals/verify-email` | | `{ token }` |
 | POST | `/professionals/resend-verification` | | `{ email }` |
 | POST | `/professionals/login` | | `{ email, password }` → sets cookies, empty data |
 | POST | `/professionals/refresh` | | no body; rotates all three cookies |
 | GET | `/professionals/me` | A | non-enveloped |
 | POST | `/professionals/logout` | A C | |
-| POST | `/professionals/change-password` | A C | `{ currentPassword, newPassword (min 8, ≠ currentPassword) }` → rotates all three cookies |
+| POST | `/professionals/change-password` | A C | `{ currentPassword, newPassword (see §2.1, ≠ currentPassword) }` → rotates all three cookies |
 | GET | `/professionals/reminder-settings` | A | Read custom and effective template |
 | PATCH | `/professionals/reminder-settings` | A C | `{ reminderTemplate: string \| null }` |
 | POST | `/professionals/reminder-settings/preview` | A C | `{ appointmentId, reminderTemplate? }` → rendered SMS and segment estimate |
 | POST | `/professionals/forgot-password` | | `{ email }` |
-| POST | `/professionals/reset-password` | | `{ token, password (min 8) }` |
+| POST | `/professionals/reset-password` | | `{ token, password (see §2.1) }` |
 
 ### Customers
 

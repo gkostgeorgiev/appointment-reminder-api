@@ -23,6 +23,24 @@ describe("GET /docs-json", () => {
     expect(Object.keys(res.body.paths ?? {}).length).toBeGreaterThan(0);
   });
 
+  it("documents the new-password policy separately from legacy login", async () => {
+    const res = await request(app).get("/docs-json");
+    const paths = res.body.paths;
+    for (const [route, field] of [
+      ["/api/v1/professionals/register", "password"],
+      ["/api/v1/professionals/reset-password", "password"],
+      ["/api/v1/professionals/change-password", "newPassword"],
+    ]) {
+      const password = paths[route].post.requestBody.content["application/json"]
+        .schema.properties[field];
+      expect(password.minLength).toBe(12);
+      expect(password.description).toContain("72 UTF-8 bytes");
+    }
+    const login = paths["/api/v1/professionals/login"].post.requestBody
+      .content["application/json"].schema.properties.password;
+    expect(login.minLength).toBe(8);
+  });
+
   it("documents reminder settings and preview response shapes", async () => {
     const res = await request(app).get("/docs-json");
     const paths = res.body.paths;
